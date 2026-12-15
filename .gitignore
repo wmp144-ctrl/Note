@@ -1,0 +1,15 @@
+node_modules/
+.next/
+out/
+coverage/
+data/
+cache/
+*.log
+*.pid
+.env.local
+.env.*.local
+*.tsbuildinfo
+next-env.d.ts
+.DS_Store
+npm-debug.log*
+drizzle/meta/_journal.json.bak

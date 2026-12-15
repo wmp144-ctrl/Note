@@ -1,0 +1,921 @@
+'use client';
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { Editor } from '@tiptap/react';
+import {
+  AlertCircle,
+  AlertTriangle,
+  BookOpen,
+  CalendarDays,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  FileCode2,
+  Loader2,
+  PencilLine,
+  Pin,
+  RefreshCw,
+  RotateCcw,
+  Save,
+  Star,
+  X,
+} from 'lucide-react';
+import { Button } from '@/components/ui/Button';
+import { Tip } from '@/components/ui/Tooltip';
+import { NoteEditor } from '@/components/editor/NoteEditor';
+import { Toolbar, type EditorDialogKind } from '@/components/editor/Toolbar';
+import { ImageDialog, InternalLinkDialog, LinkDialog } from '@/components/editor/EditorDialogs';
+import { useI18n } from '@/hooks/use-i18n';
+import { ApiError, apiFetch, errorMessage } from '@/lib/api-client';
+import { formatDateOnly } from '@/lib/calendar';
+import { editorHtmlToMarkdown, markdownToHtml } from '@/lib/markdown/client';
+import {
+  folderPathNames,
+  readLocalDraft,
+  removeLocalDraft,
+  writeLocalDraft,
+  type LocalDraft,
+} from '@/lib/utils';
+import { toast } from '@/stores/toast-store';
+import { useNoteCacheStore } from '@/stores/note-cache-store';
+import { useUiStore } from '@/stores/ui-store';
+import { useWorkspaceStore } from '@/stores/workspace-store';
+import type {
+  AttachmentDTO,
+  EditorMode,
+  NoteDetailDTO,
+  TiptapDoc,
+} from '@/lib/types';
+
+type SaveStatus = 'saved' | 'saving' | 'unsaved' | 'error' | 'conflict';
+
+interface SaveOptions {
+  force?: boolean;
+  keepalive?: boolean;
+  silent?: boolean;
+}
+
+interface NotePaneProps {
+  noteId: string;
+  active: boolean;
+}
+
+export function NotePane({ noteId, active }: NotePaneProps) {
+  const { t, locale, calendar, isRtl } = useI18n();
+  const snapshot = useWorkspaceStore((state) => state.snapshot);
+  const folders = snapshot?.folders ?? [];
+  const reloadTick = useNoteCacheStore((state) => state.reloadTicks[noteId] ?? 0);
+  const openNote = useUiStore((state) => state.openNote);
+
+  const settings = useWorkspaceStore((state) => state.snapshot?.settings ?? null);
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
+
+  const tRef = useRef(t);
+  const localeRef = useRef(locale);
+  tRef.current = t;
+  localeRef.current = locale;
+
+  const [note, setNote] = useState<NoteDetailDTO | null>(null);
+  const [title, setTitle] = useState('');
+  const [mode, setMode] = useState<EditorMode>('edit');
+  const [sourceMarkdown, setSourceMarkdown] = useState('');
+  const [status, setStatus] = useState<SaveStatus>('saved');
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [, setConflictNote] = useState<NoteDetailDTO | null>(null);
+  const [draftBanner, setDraftBanner] = useState<LocalDraft | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [dialog, setDialog] = useState<EditorDialogKind | null>(null);
+  const [editorInstance, setEditorInstance] = useState<Editor | null>(null);
+
+  const editorRef = useRef<Editor | null>(null);
+  const noteRef = useRef<NoteDetailDTO | null>(null);
+  const titleRef = useRef('');
+  const modeRef = useRef<EditorMode>('edit');
+  const sourceMarkdownRef = useRef('');
+  const sourceEditedRef = useRef(false);
+  const baseVersionRef = useRef(0);
+  const dirtyRef = useRef(false);
+  const editSeqRef = useRef(0);
+  const savingRef = useRef(false);
+  const statusRef = useRef<SaveStatus>('saved');
+  const conflictNoteRef = useRef<NoteDetailDTO | null>(null);
+  const recoveredDraftRef = useRef<LocalDraft | null>(null);
+  const timerRef = useRef<number | null>(null);
+  const pendingSaveRef = useRef<{ saveType: 'manual' | 'autosave'; options?: SaveOptions } | null>(null);
+  const saveNowRef = useRef<(saveType: 'manual' | 'autosave', options?: SaveOptions) => Promise<void>>(
+    async () => {},
+  );
+  const persistDraftRef = useRef<() => void>(() => {});
+  const lastTickRef = useRef(reloadTick);
+
+  const clearTimer = useCallback(() => {
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+  }, []);
+
+  const updateStatus = useCallback((next: SaveStatus) => {
+    statusRef.current = next;
+    setStatus(next);
+  }, []);
+
+  const applyServerNote = useCallback(
+    (incoming: NoteDetailDTO) => {
+      clearTimer();
+      noteRef.current = incoming;
+      baseVersionRef.current = incoming.version;
+      titleRef.current = incoming.title;
+      setTitle(incoming.title);
+      setNote(incoming);
+      setConflictNote(null);
+      conflictNoteRef.current = null;
+      setSaveError(null);
+      setDraftBanner(null);
+      recoveredDraftRef.current = null;
+      dirtyRef.current = false;
+      sourceMarkdownRef.current = incoming.contentMarkdown;
+      setSourceMarkdown(incoming.contentMarkdown);
+      sourceEditedRef.current = false;
+      const defaultMode: EditorMode = settingsRef.current?.editorModeDefault ?? 'edit';
+      modeRef.current = defaultMode;
+      setMode(defaultMode);
+      const editor = editorRef.current;
+      if (editor) {
+        editor.commands.setContent((incoming.contentJson || incoming.contentHtml || '') as TiptapDoc, false);
+      }
+      updateStatus('saved');
+      useNoteCacheStore.getState().setDetail(incoming);
+      useWorkspaceStore.getState().updateNoteSummary(noteId, {
+        title: incoming.title,
+        version: incoming.version,
+        updatedAt: incoming.updatedAt,
+        pinned: incoming.pinned,
+        favorite: incoming.favorite,
+        dailyDate: incoming.dailyDate,
+        folderId: incoming.folderId,
+      });
+    },
+    [clearTimer, noteId, updateStatus],
+  );
+
+  const persistDraft = useCallback(() => {
+    const editor = editorRef.current;
+    if (!editor) return;
+    try {
+      let contentJson: Record<string, unknown>;
+      let contentHtml: string;
+      let markdownDraft: string | null = null;
+      if (modeRef.current === 'source') {
+        markdownDraft = sourceMarkdownRef.current;
+        const html = markdownToHtml(markdownDraft);
+        editor.commands.setContent(html, false);
+      }
+      contentJson = editor.getJSON() as Record<string, unknown>;
+      contentHtml = editor.getHTML();
+      writeLocalDraft({
+        noteId,
+        title: titleRef.current,
+        contentJson,
+        contentHtml,
+        markdownDraft,
+        mode: modeRef.current,
+        baseVersion: baseVersionRef.current,
+        savedAt: new Date().toISOString(),
+      });
+    } catch {
+      // Draft persistence is best-effort; the in-memory editor still holds the changes.
+    }
+  }, [noteId]);
+  persistDraftRef.current = persistDraft;
+
+  const scheduleAutosave = useCallback(() => {
+    clearTimer();
+    if (!dirtyRef.current || statusRef.current === 'conflict') return;
+    const current = settingsRef.current;
+    // Autosave can be disabled in settings; changes then stay dirty until a manual save
+    // (Ctrl/⌘+S or the Save button) or the local draft fallback on tab close.
+    if (current && !current.autosaveEnabled) return;
+    const delay = current?.autosaveDelay ?? 900;
+    timerRef.current = window.setTimeout(() => {
+      timerRef.current = null;
+      void saveNowRef.current('autosave');
+    }, delay);
+  }, [clearTimer]);
+
+  const saveNow = useCallback(
+    async (saveType: 'manual' | 'autosave', options?: SaveOptions) => {
+      if (statusRef.current === 'conflict' && !options?.force) return;
+      if (savingRef.current) {
+        pendingSaveRef.current = { saveType, options };
+        return;
+      }
+      const editor = editorRef.current;
+      if (!editor || !noteRef.current) {
+        if (dirtyRef.current) persistDraft();
+        return;
+      }
+      clearTimer();
+      let contentJson: Record<string, unknown>;
+      let contentHtml: string;
+      try {
+        if (modeRef.current === 'source') {
+          const html = markdownToHtml(sourceMarkdownRef.current);
+          editor.commands.setContent(html, false);
+        }
+        contentJson = editor.getJSON() as Record<string, unknown>;
+        contentHtml = editor.getHTML();
+      } catch {
+        setSaveError(tRef.current('saveErrorToast'));
+        updateStatus('error');
+        persistDraft();
+        return;
+      }
+
+      const seqAtStart = editSeqRef.current;
+      savingRef.current = true;
+      updateStatus('saving');
+      setSaveError(null);
+
+      try {
+        const { note: saved } = await apiFetch<{ note: NoteDetailDTO }>(`/api/notes/${noteId}`, {
+          method: 'PATCH',
+          keepalive: options?.keepalive,
+          body: {
+            title: titleRef.current,
+            contentJson,
+            contentHtml,
+            baseVersion: baseVersionRef.current,
+            force: options?.force ?? false,
+            saveType,
+          },
+        });
+
+        noteRef.current = saved;
+        baseVersionRef.current = saved.version;
+        useNoteCacheStore.getState().setDetail(saved);
+        useWorkspaceStore.getState().updateNoteSummary(noteId, {
+          title: saved.title,
+          version: saved.version,
+          updatedAt: saved.updatedAt,
+          pinned: saved.pinned,
+          favorite: saved.favorite,
+          dailyDate: saved.dailyDate,
+          folderId: saved.folderId,
+        });
+
+        if (options?.force) {
+          conflictNoteRef.current = null;
+          setConflictNote(null);
+        }
+        // The editor document is already in sync with the source Markdown after this save.
+        if (modeRef.current === 'source') sourceEditedRef.current = false;
+
+        if (seqAtStart === editSeqRef.current) {
+          dirtyRef.current = false;
+          if (titleRef.current !== saved.title) {
+            titleRef.current = saved.title;
+            setTitle(saved.title);
+          }
+          updateStatus('saved');
+          removeLocalDraft(noteId);
+          if (recoveredDraftRef.current) {
+            recoveredDraftRef.current = null;
+            setDraftBanner(null);
+          }
+          if (saveType === 'manual' && !options?.silent) {
+            toast.success(tRef.current('savedToast'));
+          }
+        } else {
+          updateStatus('unsaved');
+          scheduleAutosave();
+        }
+      } catch (error) {
+        if (error instanceof ApiError && error.code === 'VERSION_CONFLICT') {
+          const details = error.details as { note?: NoteDetailDTO } | undefined;
+          const latest = details?.note ?? null;
+          conflictNoteRef.current = latest;
+          setConflictNote(latest);
+          updateStatus('conflict');
+          clearTimer();
+          persistDraft();
+          return;
+        }
+        persistDraft();
+        setSaveError(errorMessage(error, localeRef.current));
+        updateStatus('error');
+        if (saveType === 'manual' || !options?.silent) {
+          toast.error(errorMessage(error, localeRef.current));
+        }
+      } finally {
+        savingRef.current = false;
+        const pending = pendingSaveRef.current;
+        pendingSaveRef.current = null;
+        if (pending && statusRef.current !== 'conflict') {
+          void saveNowRef.current(pending.saveType, pending.options);
+        }
+      }
+    },
+    [clearTimer, noteId, persistDraft, scheduleAutosave, updateStatus],
+  );
+  saveNowRef.current = saveNow;
+
+  const markDirty = useCallback(() => {
+    dirtyRef.current = true;
+    editSeqRef.current += 1;
+    if (statusRef.current === 'conflict') return;
+    updateStatus('unsaved');
+    scheduleAutosave();
+  }, [scheduleAutosave, updateStatus]);
+
+  const loadNote = useCallback(async () => {
+    setLoading(true);
+    setLoadError(null);
+    try {
+      const { note: incoming } = await apiFetch<{ note: NoteDetailDTO }>(`/api/notes/${noteId}`);
+      const draft = readLocalDraft(noteId);
+      if (draft) {
+        clearTimer();
+        recoveredDraftRef.current = draft;
+        setDraftBanner(draft);
+        noteRef.current = incoming;
+        baseVersionRef.current = draft.baseVersion;
+        titleRef.current = draft.title;
+        setTitle(draft.title);
+        const draftDoc = draft.contentJson as unknown as TiptapDoc;
+        const merged: NoteDetailDTO = {
+          ...incoming,
+          title: draft.title,
+          contentHtml: draft.contentHtml,
+          contentJson: draftDoc,
+          contentMarkdown: draft.markdownDraft ?? incoming.contentMarkdown,
+        };
+        dirtyRef.current = true;
+        editSeqRef.current += 1;
+        sourceMarkdownRef.current = draft.markdownDraft ?? incoming.contentMarkdown;
+        setSourceMarkdown(sourceMarkdownRef.current);
+        sourceEditedRef.current = false;
+        const draftMode: EditorMode = draft.mode === 'source' ? 'source' : 'edit';
+        modeRef.current = draftMode;
+        setMode(draftMode);
+        setNote(merged);
+        useNoteCacheStore.getState().setDetail(incoming);
+        useWorkspaceStore.getState().updateNoteSummary(noteId, {
+          title: incoming.title,
+          version: incoming.version,
+          updatedAt: incoming.updatedAt,
+        });
+        updateStatus('unsaved');
+        setLoading(false);
+        scheduleAutosave();
+        return;
+      }
+      applyServerNote(incoming);
+      setLoading(false);
+    } catch (error) {
+      setLoadError(errorMessage(error, localeRef.current));
+      setLoading(false);
+    }
+  }, [applyServerNote, clearTimer, noteId, scheduleAutosave, updateStatus]);
+
+  useEffect(() => {
+    void loadNote();
+  }, [loadNote]);
+
+  // Refresh open notes when another note is renamed, trashed, restored or purged so
+  // internal-link labels and missing flags stay current. Skip unsaved local edits.
+  const linkContextKey = `${snapshot?.trashCount ?? 0}|${(snapshot?.notes ?? [])
+    .map((item) => `${item.id}:${item.title}`)
+    .join(',')}`;
+  const linkContextRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (linkContextRef.current === linkContextKey) return;
+    linkContextRef.current = linkContextKey;
+    // The note itself may have just been trashed; skip the refresh and let the tab prune remove it.
+    if (!(snapshot?.notes ?? []).some((item) => item.id === noteId)) return;
+    if (loading || !noteRef.current) return;
+    if (dirtyRef.current || savingRef.current || statusRef.current !== 'saved') return;
+    void loadNote();
+  }, [linkContextKey, loading, loadNote]);
+
+  // External reload request (e.g. restoring a version from the info panel).
+  useEffect(() => {
+    if (reloadTick !== lastTickRef.current) {
+      lastTickRef.current = reloadTick;
+      removeLocalDraft(noteId);
+      void loadNote();
+    }
+  }, [reloadTick, loadNote, noteId]);
+
+  // Warn before closing the page with unsaved changes.
+  useEffect(() => {
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      if (dirtyRef.current) {
+        event.preventDefault();
+        event.returnValue = '';
+      }
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, []);
+
+  // Retry automatically when the connection returns.
+  useEffect(() => {
+    const onOnline = () => {
+      if (dirtyRef.current && statusRef.current !== 'conflict' && !savingRef.current) {
+        void saveNowRef.current('autosave');
+      }
+    };
+    const onOffline = () => {
+      if (dirtyRef.current) {
+        setSaveError(tRef.current('offlineWarning'));
+        updateStatus('error');
+      }
+    };
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, [updateStatus]);
+
+  // Manual save shortcut for the active pane.
+  useEffect(() => {
+    if (!active) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 's') {
+        event.preventDefault();
+        if (!dirtyRef.current && (statusRef.current === 'saved' || statusRef.current === 'conflict')) {
+          if (statusRef.current === 'saved') toast.info(tRef.current('savedToast'));
+          return;
+        }
+        void saveNowRef.current('manual');
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [active]);
+
+  // Flush pending changes when the tab closes (keepalive request + local draft fallback).
+  useEffect(() => {
+    return () => {
+      clearTimer();
+      if (dirtyRef.current) {
+        persistDraftRef.current();
+        if (editorRef.current) {
+          void saveNowRef.current('autosave', { keepalive: true, silent: true });
+        }
+      }
+    };
+  }, [clearTimer]);
+
+  const handleEditor = useCallback((editor: Editor | null) => {
+    editorRef.current = editor;
+    setEditorInstance(editor);
+  }, []);
+
+  const handleTitleChange = (value: string) => {
+    titleRef.current = value;
+    setTitle(value);
+    markDirty();
+  };
+
+  const handleSourceChange = (value: string) => {
+    sourceMarkdownRef.current = value;
+    setSourceMarkdown(value);
+    sourceEditedRef.current = true;
+    markDirty();
+  };
+
+  const handleModeChange = (next: EditorMode) => {
+    if (next === modeRef.current) return;
+    const editor = editorRef.current;
+    const previous = modeRef.current;
+    if (next === 'source') {
+      if (editor) {
+        const md = editorHtmlToMarkdown(editor.getHTML());
+        sourceMarkdownRef.current = md;
+        setSourceMarkdown(md);
+        sourceEditedRef.current = false;
+      }
+    } else if (previous === 'source' && editor) {
+      if (sourceEditedRef.current) {
+        try {
+          const html = markdownToHtml(sourceMarkdownRef.current);
+          editor.commands.setContent(html, false);
+          sourceEditedRef.current = false;
+          markDirty();
+        } catch {
+          toast.error(tRef.current('saveErrorToast'));
+          return;
+        }
+      }
+    }
+    modeRef.current = next;
+    setMode(next);
+    if (next === 'edit') {
+      window.setTimeout(() => editorRef.current?.commands.focus(), 0);
+    }
+  };
+
+  const handleInternalLinkClick = useCallback(
+    (targetId: string, missing: boolean) => {
+      if (missing) {
+        toast.error(tRef.current('linkTargetMissing'));
+        return;
+      }
+      openNote(targetId);
+      useUiStore.getState().setMobilePanel('none');
+    },
+    [openNote],
+  );
+
+  const handleAttachmentAdded = useCallback(
+    (attachment: AttachmentDTO) => {
+      const cache = useNoteCacheStore.getState();
+      const current = cache.details[noteId] ?? noteRef.current;
+      const attachments = [
+        ...(current?.attachments ?? []).filter((item) => item.id !== attachment.id),
+        attachment,
+      ];
+      cache.patchDetail(noteId, { attachments });
+    },
+    [noteId],
+  );
+
+  const handleToggleFlag = async (flag: 'pinned' | 'favorite') => {
+    const current = noteRef.current;
+    if (!current) return;
+    const next = !current[flag];
+    try {
+      const result = await apiFetch<{ pinned: boolean; favorite: boolean }>(`/api/notes/${noteId}/meta`, {
+        method: 'PATCH',
+        body: { [flag]: next },
+      });
+      const latest = noteRef.current;
+      if (latest) {
+        const updated = { ...latest, pinned: result.pinned, favorite: result.favorite };
+        noteRef.current = updated;
+        setNote(updated);
+      }
+      useWorkspaceStore.getState().updateNoteSummary(noteId, {
+        pinned: result.pinned,
+        favorite: result.favorite,
+      });
+      useNoteCacheStore.getState().patchDetail(noteId, {
+        pinned: result.pinned,
+        favorite: result.favorite,
+      });
+    } catch (error) {
+      toast.error(errorMessage(error, localeRef.current));
+    }
+  };
+
+  // Attachments panel can insert an uploaded image into the editor body.
+  useEffect(() => {
+    const onInsertImage = (event: Event) => {
+      const detail = (event as CustomEvent<{ url?: string; alt?: string }>).detail;
+      if (!detail?.url) return;
+      const editor = editorRef.current;
+      if (!editor) return;
+      if (modeRef.current !== 'edit') {
+        modeRef.current = 'edit';
+        setMode('edit');
+      }
+      editor
+        .chain()
+        .focus()
+        .setImage({ src: detail.url, alt: detail.alt ?? '' })
+        .run();
+      markDirty();
+    };
+    window.addEventListener('negar:insert-image', onInsertImage);
+    return () => window.removeEventListener('negar:insert-image', onInsertImage);
+  }, [markDirty]);
+
+  const handleUseServer = () => {
+    const latest = conflictNoteRef.current;
+    if (!latest) return;
+    removeLocalDraft(noteId);
+    applyServerNote(latest);
+  };
+
+  const handleKeepMine = async () => {
+    await saveNowRef.current('manual', { force: true });
+  };
+
+  const handleDiscardDraft = async () => {
+    removeLocalDraft(noteId);
+    recoveredDraftRef.current = null;
+    setDraftBanner(null);
+    dirtyRef.current = false;
+    try {
+      const { note: incoming } = await apiFetch<{ note: NoteDetailDTO }>(`/api/notes/${noteId}`);
+      applyServerNote(incoming);
+    } catch (error) {
+      toast.error(errorMessage(error, localeRef.current));
+    }
+  };
+
+  const handleCloseTab = () => {
+    useUiStore.getState().closeTab(noteId);
+  };
+
+  /* ------------------------------- render -------------------------------- */
+
+  if (loading && !note) {
+    return (
+      <div className="flex h-full items-center justify-center" role="status">
+        <div className="flex items-center gap-2 text-sm text-muted">
+          <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+          {t('loading')}
+        </div>
+      </div>
+    );
+  }
+
+  if (loadError && !note) {
+    return (
+      <div className="flex h-full items-center justify-center p-6">
+        <div className="w-full max-w-md rounded-2xl border border-line bg-surface p-6 text-center shadow-sm">
+          <span className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl bg-danger-soft text-danger">
+            <AlertTriangle className="h-5 w-5" aria-hidden />
+          </span>
+          <p className="mt-3 text-sm font-semibold text-ink">{t('appLoadError')}</p>
+          <p className="mt-1 text-[13px] leading-6 text-muted">{loadError}</p>
+          <div className="mt-4 flex flex-wrap justify-center gap-2">
+            <Button variant="primary" onClick={() => void loadNote()}>
+              <RefreshCw className="h-4 w-4" aria-hidden />
+              {t('retry')}
+            </Button>
+            <Button variant="secondary" onClick={handleCloseTab}>
+              <X className="h-4 w-4" aria-hidden />
+              {t('tabClose')}
+            </Button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!note) return null;
+
+  const pathNames = folderPathNames(folders, note.folderId);
+  const workspaceName = snapshot?.workspace.name ?? '';
+  const breadcrumb = [workspaceName, ...pathNames].filter(Boolean);
+  const Chevron = isRtl ? ChevronLeft : ChevronRight;
+
+  const statusMeta: Record<SaveStatus, { label: string; className: string; icon: React.ReactNode }> = {
+    saved: {
+      label: t('statusSaved'),
+      className: 'text-emerald-700',
+      icon: <CheckCircle2 className="h-3.5 w-3.5" aria-hidden />,
+    },
+    saving: {
+      label: t('statusSaving'),
+      className: 'text-muted',
+      icon: <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />,
+    },
+    unsaved: {
+      label: t('statusUnsaved'),
+      className: 'text-amber-700',
+      icon: <PencilLine className="h-3.5 w-3.5" aria-hidden />,
+    },
+    error: {
+      label: t('statusError'),
+      className: 'text-danger',
+      icon: <AlertCircle className="h-3.5 w-3.5" aria-hidden />,
+    },
+    conflict: {
+      label: t('statusConflict'),
+      className: 'text-danger',
+      icon: <AlertTriangle className="h-3.5 w-3.5" aria-hidden />,
+    },
+  };
+  const currentStatus = statusMeta[status];
+
+  const modeButton = (value: EditorMode, label: string, icon: React.ReactNode) => (
+    <button
+      key={value}
+      type="button"
+      onClick={() => handleModeChange(value)}
+      aria-pressed={mode === value}
+      className={`flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium transition ${
+        mode === value ? 'bg-surface text-primary-strong shadow-sm' : 'text-muted hover:text-ink'
+      }`}
+    >
+      {icon}
+      {label}
+    </button>
+  );
+
+  return (
+    <div className="flex h-full min-h-0 flex-col bg-surface">
+      {/* Header */}
+      <div className="shrink-0 border-b border-line px-4 pt-3 sm:px-7">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+          <nav className="flex min-w-0 flex-1 items-center gap-1 text-[11px] text-muted" aria-label={t('infoLocation')}>
+            {breadcrumb.map((name, index) => (
+              <span key={`${name}-${index}`} className="flex min-w-0 items-center gap-1">
+                {index > 0 ? <Chevron className="h-3 w-3 shrink-0 opacity-60" aria-hidden /> : null}
+                <span className={index === breadcrumb.length - 1 ? 'truncate font-medium text-ink/80' : 'truncate'}>
+                  {name}
+                </span>
+              </span>
+            ))}
+            {note.dailyDate ? (
+              <span className="ms-2 inline-flex items-center gap-1 rounded-full bg-primary-soft px-2 py-0.5 text-[10px] font-medium text-primary-strong">
+                <CalendarDays className="h-3 w-3" aria-hidden />
+                {formatDateOnly(`${note.dailyDate}T12:00:00.000Z`, locale, calendar)}
+              </span>
+            ) : null}
+          </nav>
+
+          <div className="flex items-center gap-2 text-[11px] font-medium">
+            <span className={`flex items-center gap-1.5 ${currentStatus.className}`} aria-live="polite">
+              {currentStatus.icon}
+              {currentStatus.label}
+            </span>
+            <Tip label={`${t('saveNow')} (Ctrl/⌘ + S)`}>
+              <Button
+                variant="soft"
+                size="sm"
+                onClick={() => void saveNowRef.current('manual')}
+                loading={status === 'saving'}
+                disabled={status === 'conflict'}
+                aria-label={t('saveNow')}
+              >
+                {status === 'saving' ? null : <Save className="h-3.5 w-3.5" aria-hidden />}
+                <span className="hidden sm:inline">{t('save')}</span>
+              </Button>
+            </Tip>
+          </div>
+        </div>
+
+        <div className="mt-2">
+          {mode === 'read' ? (
+            <h1 dir="auto" className="pb-1 text-2xl font-extrabold leading-[1.6] text-ink sm:text-[1.7rem]">
+              {title || t('untitled')}
+            </h1>
+          ) : (
+            <input
+              dir="auto"
+              value={title}
+              onChange={(event) => handleTitleChange(event.target.value)}
+              placeholder={t('titlePlaceholder')}
+              aria-label={t('titlePlaceholder')}
+              className="w-full border-none bg-transparent px-0 pb-1 pt-0.5 text-2xl font-extrabold leading-[1.6] text-ink outline-none placeholder:font-semibold placeholder:text-muted/40 sm:text-[1.7rem]"
+            />
+          )}
+        </div>
+
+        <div className="mt-1.5 flex flex-wrap items-center gap-2 pb-2.5">
+          <div className="inline-flex rounded-xl bg-surface-2 p-1" role="group">
+            {modeButton('edit', t('modeEdit'), <PencilLine className="h-3.5 w-3.5" aria-hidden />)}
+            {modeButton('source', t('modeSource'), <FileCode2 className="h-3.5 w-3.5" aria-hidden />)}
+            {modeButton('read', t('modeRead'), <BookOpen className="h-3.5 w-3.5" aria-hidden />)}
+          </div>
+
+          <div className="ms-auto flex items-center gap-1">
+            <Tip label={note.pinned ? t('noteUnpin') : t('notePin')}>
+              <button
+                type="button"
+                onClick={() => void handleToggleFlag('pinned')}
+                aria-label={note.pinned ? t('noteUnpin') : t('notePin')}
+                aria-pressed={note.pinned}
+                className={`flex h-8 w-8 items-center justify-center rounded-lg transition ${
+                  note.pinned ? 'bg-primary-soft text-primary-strong' : 'text-muted hover:bg-surface-2 hover:text-ink'
+                }`}
+              >
+                <Pin className="h-4 w-4" aria-hidden />
+              </button>
+            </Tip>
+            <Tip label={note.favorite ? t('noteFavoriteRemove') : t('noteFavoriteAdd')}>
+              <button
+                type="button"
+                onClick={() => void handleToggleFlag('favorite')}
+                aria-label={note.favorite ? t('noteFavoriteRemove') : t('noteFavoriteAdd')}
+                aria-pressed={note.favorite}
+                className={`flex h-8 w-8 items-center justify-center rounded-lg transition ${
+                  note.favorite ? 'bg-amber-50 text-amber-600' : 'text-muted hover:bg-surface-2 hover:text-ink'
+                }`}
+              >
+                <Star className={`h-4 w-4 ${note.favorite ? 'fill-amber-400' : ''}`} aria-hidden />
+              </button>
+            </Tip>
+          </div>
+        </div>
+
+        {/* Banners */}
+        {draftBanner ? (
+          <div className="mb-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-6 text-amber-900">
+            <div className="min-w-0 flex-1">
+              <p className="font-semibold">{t('draftRecoveredTitle')}</p>
+              <p className="text-amber-800/90">{t('draftRecoveredBody')}</p>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <Button variant="primary" size="sm" onClick={() => void saveNowRef.current('manual')} loading={status === 'saving'}>
+                {t('save')}
+              </Button>
+              <Button variant="ghost" size="sm" onClick={() => void handleDiscardDraft()}>
+                {t('discardDraft')}
+              </Button>
+            </div>
+          </div>
+        ) : null}
+
+        {status === 'conflict' ? (
+          <div className="mb-2.5 rounded-xl border border-red-200 bg-danger-soft px-3.5 py-3 text-xs leading-6 text-danger">
+            <div className="flex items-start gap-2">
+              <AlertTriangle className="mt-1 h-4 w-4 shrink-0" aria-hidden />
+              <div className="min-w-0 flex-1">
+                <p className="font-semibold">{t('conflictTitle')}</p>
+                <p className="mt-0.5 text-red-800/90">{t('conflictBody')}</p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <Button variant="secondary" size="sm" onClick={handleUseServer}>
+                    <RotateCcw className="h-3.5 w-3.5" aria-hidden />
+                    {t('loadServerVersion')}
+                  </Button>
+                  <Button variant="danger" size="sm" onClick={() => void handleKeepMine()}>
+                    {t('keepMyChanges')}
+                  </Button>
+                </div>
+              </div>
+            </div>
+          </div>
+        ) : null}
+
+        {status === 'error' ? (
+          <div className="mb-2.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-xl border border-red-200 bg-danger-soft px-3.5 py-2.5 text-xs leading-6 text-danger">
+            <AlertCircle className="h-4 w-4 shrink-0" aria-hidden />
+            <span className="min-w-0 flex-1">{saveError ?? t('saveErrorToast')}</span>
+            <Button variant="secondary" size="sm" onClick={() => void saveNowRef.current('manual')}>
+              <RefreshCw className="h-3.5 w-3.5" aria-hidden />
+              {t('retrySave')}
+            </Button>
+          </div>
+        ) : null}
+
+        {mode === 'edit' && (settings?.showToolbar ?? true) ? (
+          <div className="pb-3">
+            <Toolbar editor={editorInstance} onOpenDialog={setDialog} />
+          </div>
+        ) : null}
+
+        {mode === 'source' ? (
+          <p className="mb-3 rounded-xl border border-line bg-surface-2 px-3.5 py-2 text-[11px] leading-6 text-muted">
+            {t('sourceHint')}
+          </p>
+        ) : null}
+      </div>
+
+      {/* Editor body */}
+      <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto px-4 pb-12 pt-5 sm:px-8">
+        <div className="mx-auto w-full" style={{ maxWidth: 'var(--content-max-width, 768px)' }}>
+          <div
+            className={mode === 'source' ? 'hidden' : undefined}
+            aria-hidden={mode === 'source'}
+            dir={settings && settings.textDirection !== 'auto' ? settings.textDirection : undefined}
+          >
+            <NoteEditor
+              initialHtml={note.contentHtml}
+              initialContent={note.contentJson}
+              mode={mode}
+              onEditor={handleEditor}
+              onDirty={markDirty}
+              onInternalLinkClick={handleInternalLinkClick}
+            />
+          </div>
+          {mode === 'source' ? (
+            <textarea
+              value={sourceMarkdown}
+              onChange={(event) => handleSourceChange(event.target.value)}
+              className="markdown-source scrollbar-thin min-h-[60vh] w-full rounded-2xl border border-line bg-surface-2/60 p-4 outline-none transition focus:border-primary focus:bg-surface focus:ring-2 focus:ring-primary/10"
+              spellCheck={false}
+              aria-label={t('modeSource')}
+              dir="ltr"
+            />
+          ) : null}
+        </div>
+      </div>
+
+      <LinkDialog open={dialog === 'link'} onOpenChange={(open) => setDialog(open ? 'link' : null)} editor={editorInstance} />
+      <InternalLinkDialog
+        open={dialog === 'internal'}
+        onOpenChange={(open) => setDialog(open ? 'internal' : null)}
+        editor={editorInstance}
+        currentNoteId={noteId}
+      />
+      <ImageDialog
+        open={dialog === 'image'}
+        onOpenChange={(open) => setDialog(open ? 'image' : null)}
+        editor={editorInstance}
+        noteId={noteId}
+        onAttachmentAdded={handleAttachmentAdded}
+      />
+    </div>
+  );
+}

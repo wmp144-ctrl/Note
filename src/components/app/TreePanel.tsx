@@ -1,0 +1,977 @@
+'use client';
+
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import {
+  CalendarDays,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Copy,
+  FilePlus2,
+  FileText,
+  Folder,
+  FolderInput,
+  FolderOpen,
+  FolderPlus,
+  GripVertical,
+  MoreHorizontal,
+  Pin,
+  Plus,
+  Search,
+  Star,
+  Trash2,
+  X,
+} from 'lucide-react';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/Dropdown';
+import { Button, inputClass, selectClass } from '@/components/ui/Button';
+import { Tip } from '@/components/ui/Tooltip';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { NameDialog } from './NameDialog';
+import { MoveDialog, type MoveTarget } from './MoveDialog';
+import { useI18n } from '@/hooks/use-i18n';
+import { useNoteActions } from '@/hooks/use-note-actions';
+import { apiFetch, errorMessage } from '@/lib/api-client';
+import { cn, folderPathNames, isDescendantFolder } from '@/lib/utils';
+import { toast } from '@/stores/toast-store';
+import { useUiStore } from '@/stores/ui-store';
+import { useWorkspaceStore } from '@/stores/workspace-store';
+import type { FolderDTO, NoteSearchResultDTO, NoteSummaryDTO } from '@/lib/types';
+import type { TranslationKey } from '@/lib/i18n';
+
+
+const SEARCH_MATCH_KEYS: Record<string, TranslationKey> = {
+  title: 'searchMatchTitle',
+  content: 'searchMatchContent',
+  folder: 'searchMatchFolder',
+  tag: 'searchMatchTag',
+  property: 'searchMatchProperty',
+  attachment: 'searchMatchAttachment',
+};
+
+interface DraggedItem {
+  type: 'folder' | 'note';
+  id: string;
+}
+
+interface DropTarget {
+  key: string;
+  position: 'before' | 'after' | 'inside';
+}
+
+type FolderDialogState =
+  | { mode: 'new-root' }
+  | { mode: 'new-sub'; folder: FolderDTO }
+  | { mode: 'rename'; folder: FolderDTO };
+
+interface DeleteTarget {
+  type: 'folder' | 'note';
+  id: string;
+  name: string;
+}
+
+type FlatRow =
+  | { kind: 'folder'; id: string; depth: number; folder: FolderDTO; hasChildren: boolean }
+  | { kind: 'note'; id: string; depth: number; note: NoteSummaryDTO };
+
+export function TreePanel() {
+  const { t, isRtl } = useI18n();
+  const snapshot = useWorkspaceStore((state) => state.snapshot);
+  const refresh = useWorkspaceStore((state) => state.refresh);
+  const folders = snapshot?.folders ?? [];
+  const notes = snapshot?.notes ?? [];
+  const tags = snapshot?.tags ?? [];
+  const { createNote } = useNoteActions();
+
+  const treeVisible = useUiStore((state) => state.treeVisible);
+  const mobilePanel = useUiStore((state) => state.mobilePanel);
+  const treeWidth = useUiStore((state) => state.treeWidth);
+  const selectedFolderId = useUiStore((state) => state.selectedFolderId);
+  const collapsedFolders = useUiStore((state) => state.collapsedFolders);
+  const activeNoteId = useUiStore((state) => state.activeNoteId);
+  const selectFolder = useUiStore((state) => state.selectFolder);
+  const toggleCollapsed = useUiStore((state) => state.toggleCollapsed);
+  const setCollapsed = useUiStore((state) => state.setCollapsed);
+  const openNote = useUiStore((state) => state.openNote);
+
+  const [searchQuery, setSearchQuery] = useState('');
+  const [tagFilter, setTagFilter] = useState('');
+  const [searchResults, setSearchResults] = useState<NoteSearchResultDTO[]>([]);
+  const [searchLoading, setSearchLoading] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
+  const [addingNote, setAddingNote] = useState(false);
+
+  const [folderDialog, setFolderDialog] = useState<FolderDialogState | null>(null);
+  const [moveTarget, setMoveTarget] = useState<MoveTarget | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
+
+  const [dragItem, setDragItem] = useState<DraggedItem | null>(null);
+  const [dropTarget, setDropTarget] = useState<DropTarget | null>(null);
+  const [rootDropActive, setRootDropActive] = useState(false);
+  const searchRequestRef = useRef(0);
+
+  const searching = searchQuery.trim().length > 0 || tagFilter.length > 0;
+  const notesFingerprint = notes.map((note) => `${note.id}:${note.title}:${note.updatedAt}`).join('|');
+
+  // Reset the tag filter when the tag is deleted.
+  useEffect(() => {
+    if (tagFilter && !tags.some((tag) => tag.id === tagFilter)) setTagFilter('');
+  }, [tagFilter, tags]);
+
+  // Debounced server search with optional tag filter.
+  useEffect(() => {
+    if (!searching) {
+      setSearchResults([]);
+      setSearchError(null);
+      setSearchLoading(false);
+      return;
+    }
+    const requestId = ++searchRequestRef.current;
+    setSearchLoading(true);
+    setSearchError(null);
+    const timer = window.setTimeout(() => {
+      const params = new URLSearchParams();
+      if (searchQuery.trim()) params.set('q', searchQuery.trim());
+      if (tagFilter) params.set('tagId', tagFilter);
+      apiFetch<{ notes: NoteSearchResultDTO[]; tookMs?: number }>(`/api/search?${params.toString()}`)
+        .then(({ notes: found }) => {
+          if (requestId !== searchRequestRef.current) return;
+          setSearchResults(found);
+          setSearchLoading(false);
+        })
+        .catch(() => {
+          if (requestId !== searchRequestRef.current) return;
+          setSearchError(t('err.INTERNAL_ERROR'));
+          setSearchLoading(false);
+        });
+    }, 180);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchQuery, tagFilter, notesFingerprint, searching]);
+
+  const childrenByParent = useMemo(() => {
+    const map = new Map<string | null, Array<{ kind: 'folder'; folder: FolderDTO } | { kind: 'note'; note: NoteSummaryDTO }>>();
+    for (const folder of folders) {
+      const list = map.get(folder.parentId) ?? [];
+      list.push({ kind: 'folder', folder });
+      map.set(folder.parentId, list);
+    }
+    for (const note of notes) {
+      const list = map.get(note.folderId) ?? [];
+      list.push({ kind: 'note', note });
+      map.set(note.folderId, list);
+    }
+    for (const list of map.values()) {
+      list.sort((a, b) => {
+        const orderA = a.kind === 'folder' ? a.folder.sortOrder : a.note.sortOrder;
+        const orderB = b.kind === 'folder' ? b.folder.sortOrder : b.note.sortOrder;
+        if (orderA !== orderB) return orderA - orderB;
+        const createdA = a.kind === 'folder' ? a.folder.createdAt : a.note.createdAt;
+        const createdB = b.kind === 'folder' ? b.folder.createdAt : b.note.createdAt;
+        if (createdA !== createdB) return createdA.localeCompare(createdB);
+        return a.kind.localeCompare(b.kind);
+      });
+    }
+    return map;
+  }, [folders, notes]);
+
+  const flatRows = useMemo<FlatRow[]>(() => {
+    const rows: FlatRow[] = [];
+    const visit = (parentId: string | null, depth: number) => {
+      for (const item of childrenByParent.get(parentId) ?? []) {
+        if (item.kind === 'folder') {
+          const children = childrenByParent.get(item.folder.id) ?? [];
+          rows.push({
+            kind: 'folder',
+            id: item.folder.id,
+            depth,
+            folder: item.folder,
+            hasChildren: children.length > 0,
+          });
+          if (!collapsedFolders[item.folder.id]) visit(item.folder.id, depth + 1);
+        } else {
+          rows.push({ kind: 'note', id: item.note.id, depth, note: item.note });
+        }
+      }
+    };
+    visit(null, 0);
+    return rows;
+  }, [childrenByParent, collapsedFolders]);
+
+  const pinnedFolders = useMemo(() => folders.filter((folder) => folder.pinned), [folders]);
+  const pinnedNotes = useMemo(() => notes.filter((note) => note.pinned), [notes]);
+  const hasPinned = pinnedFolders.length > 0 || pinnedNotes.length > 0;
+
+  /* ------------------------------ actions ------------------------------- */
+
+  const handleCreateRootNote = async () => {
+    if (addingNote) return;
+    setAddingNote(true);
+    try {
+      const folderId = selectedFolderId && folders.some((folder) => folder.id === selectedFolderId)
+        ? selectedFolderId
+        : null;
+      await createNote(folderId);
+    } catch (error) {
+      toast.error(errorMessage(error, snapshot?.settings.locale ?? 'fa'));
+    } finally {
+      setAddingNote(false);
+    }
+  };
+
+  const handleCreateInFolder = async (folderId: string) => {
+    try {
+      await createNote(folderId);
+    } catch (error) {
+      toast.error(errorMessage(error, snapshot?.settings.locale ?? 'fa'));
+    }
+  };
+
+  const handleFolderDialogSubmit = async (name: string) => {
+    if (!folderDialog) return;
+    if (folderDialog.mode === 'new-root') {
+      await apiFetch('/api/folders', { method: 'POST', body: { name, parentId: null } });
+      await refresh();
+      toast.success(t('folderCreatedToast'));
+    } else if (folderDialog.mode === 'new-sub') {
+      await apiFetch('/api/folders', { method: 'POST', body: { name, parentId: folderDialog.folder.id } });
+      setCollapsed(folderDialog.folder.id, false);
+      await refresh();
+      toast.success(t('folderCreatedToast'));
+    } else {
+      await apiFetch(`/api/folders/${folderDialog.folder.id}`, { method: 'PATCH', body: { name } });
+      await refresh();
+      toast.success(t('folderUpdatedToast'));
+    }
+  };
+
+  const handleToggleFolderPin = async (folder: FolderDTO) => {
+    try {
+      await apiFetch(`/api/folders/${folder.id}`, {
+        method: 'PATCH',
+        body: { pinned: !folder.pinned },
+      });
+      await refresh();
+    } catch (error) {
+      toast.error(errorMessage(error, snapshot?.settings.locale ?? 'fa'));
+    }
+  };
+
+  const handleToggleNoteFlag = async (note: NoteSummaryDTO, flag: 'pinned' | 'favorite') => {
+    try {
+      await apiFetch(`/api/notes/${note.id}/meta`, {
+        method: 'PATCH',
+        body: { [flag]: !note[flag] },
+      });
+      await refresh();
+    } catch (error) {
+      toast.error(errorMessage(error, snapshot?.settings.locale ?? 'fa'));
+    }
+  };
+
+  const handleDuplicateNote = async (note: NoteSummaryDTO) => {
+    try {
+      const { note: copy } = await apiFetch<{ note: { id: string } }>(`/api/notes/${note.id}/duplicate`, {
+        method: 'POST',
+      });
+      await refresh();
+      openNote(copy.id, { newTab: true });
+      useUiStore.getState().setMobilePanel('none');
+      toast.success(t('noteDuplicatedToast'));
+    } catch (error) {
+      toast.error(errorMessage(error, snapshot?.settings.locale ?? 'fa'));
+    }
+  };
+
+  const handleDeleteConfirm = async () => {
+    if (!deleteTarget) return;
+    if (deleteTarget.type === 'folder') {
+      await apiFetch(`/api/folders/${deleteTarget.id}`, { method: 'DELETE' });
+      const ui = useUiStore.getState();
+      if (ui.selectedFolderId && isDescendantFolder(folders, deleteTarget.id, ui.selectedFolderId)) {
+        selectFolder(null);
+      }
+    } else {
+      await apiFetch(`/api/notes/${deleteTarget.id}`, { method: 'DELETE' });
+    }
+    setDeleteTarget(null);
+    await refresh();
+    toast.success(t('deletedToast'));
+  };
+
+  const openPinnedFolder = (folderId: string) => {
+    const byId = new Map(folders.map((folder) => [folder.id, folder]));
+    const seen = new Set<string>();
+    let current = byId.get(folderId);
+    while (current && !seen.has(current.id)) {
+      seen.add(current.id);
+      setCollapsed(current.id, false);
+      current = current.parentId ? byId.get(current.parentId) : undefined;
+    }
+    selectFolder(folderId);
+  };
+
+  const openFromPanel = (noteId: string, options?: { newTab?: boolean }) => {
+    openNote(noteId, options);
+    useUiStore.getState().setMobilePanel('none');
+  };
+
+  /* ----------------------------- drag & drop ----------------------------- */
+
+  const clearDrag = () => {
+    setDragItem(null);
+    setDropTarget(null);
+    setRootDropActive(false);
+  };
+
+  const performMove = useCallback(
+    async (drag: DraggedItem, body: Record<string, unknown>, expandFolderId?: string) => {
+      clearDrag();
+      try {
+        await apiFetch('/api/move', { method: 'POST', body });
+        if (expandFolderId) setCollapsed(expandFolderId, false);
+        await refresh();
+        toast.success(t('movedToast'));
+      } catch (error) {
+        toast.error(errorMessage(error, snapshot?.settings.locale ?? 'fa'));
+      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [refresh, setCollapsed, snapshot?.settings.locale, t],
+  );
+
+  const handleDragStart = (event: React.DragEvent, item: DraggedItem) => {
+    setDragItem(item);
+    setDropTarget(null);
+    setRootDropActive(false);
+    try {
+      event.dataTransfer.setData('application/x-negar-item', JSON.stringify(item));
+      event.dataTransfer.effectAllowed = 'move';
+    } catch {
+      // Some browsers restrict custom data types; state still carries the drag item.
+    }
+  };
+
+  const invalidTarget = (row: FlatRow, position: 'before' | 'after' | 'inside'): boolean => {
+    if (!dragItem) return true;
+    if (dragItem.type === row.kind && dragItem.id === row.id) return true;
+    if (dragItem.type === 'folder') {
+      if (row.kind === 'folder') {
+        if (row.folder.id === dragItem.id) return true;
+        if (isDescendantFolder(folders, dragItem.id, row.folder.id)) return true;
+      } else if (row.note.folderId === dragItem.id || isDescendantFolder(folders, dragItem.id, row.note.folderId)) {
+        return true;
+      }
+    } else if (position !== 'inside' && row.kind === 'folder' && row.folder.parentId === null) {
+      // A note cannot become a sibling of a root folder.
+      return true;
+    }
+    return false;
+  };
+
+  const handleDragOver = (event: React.DragEvent<HTMLDivElement>, row: FlatRow) => {
+    if (!dragItem) return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    const ratio = rect.height > 0 ? (event.clientY - rect.top) / rect.height : 0.5;
+    let position: 'before' | 'after' | 'inside';
+    if (row.kind === 'folder') {
+      position = ratio < 0.28 ? 'before' : ratio > 0.72 ? 'after' : 'inside';
+    } else {
+      position = ratio < 0.5 ? 'before' : 'after';
+    }
+    if (invalidTarget(row, position)) {
+      setDropTarget((current) => (current ? null : current));
+      return;
+    }
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'move';
+    setRootDropActive(false);
+    const key = `${row.kind}:${row.id}`;
+    setDropTarget((current) =>
+      current && current.key === key && current.position === position ? current : { key, position },
+    );
+  };
+
+  const handleRowDrop = (event: React.DragEvent<HTMLDivElement>, row: FlatRow) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const key = `${row.kind}:${row.id}`;
+    if (!dragItem || !dropTarget || dropTarget.key !== key) {
+      clearDrag();
+      return;
+    }
+    const { position } = dropTarget;
+    if (position === 'inside' && row.kind === 'folder') {
+      void performMove(
+        dragItem,
+        { itemType: dragItem.type, itemId: dragItem.id, mode: 'inside', targetId: row.id },
+        row.id,
+      );
+    } else if (position !== 'inside') {
+      void performMove(dragItem, {
+        itemType: dragItem.type,
+        itemId: dragItem.id,
+        mode: position,
+        targetType: row.kind,
+        targetId: row.id,
+      });
+    }
+  };
+
+  const handleRootDrop = (event: React.DragEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    if (!dragItem || dragItem.type !== 'folder') {
+      clearDrag();
+      return;
+    }
+    const draggedFolder = dragItem;
+    clearDrag();
+    void performMove(draggedFolder, {
+      itemType: 'folder',
+      itemId: draggedFolder.id,
+      mode: 'root',
+    });
+  };
+
+  const folderIconFor = (folder: FolderDTO, open: boolean) => {
+    if (folder.systemKey === 'daily') return <CalendarDays className="h-4 w-4 shrink-0 text-primary" aria-hidden />;
+    if (folder.systemKey === 'inbox') return <FolderOpen className="h-4 w-4 shrink-0 text-primary" aria-hidden />;
+    return open ? (
+      <FolderOpen className="h-4 w-4 shrink-0 text-primary" aria-hidden />
+    ) : (
+      <Folder className="h-4 w-4 shrink-0 text-primary/80" aria-hidden />
+    );
+  };
+
+  const folderDialogTitle = folderDialog
+    ? folderDialog.mode === 'new-root'
+      ? t('newFolderDialogTitle')
+      : folderDialog.mode === 'new-sub'
+        ? t('newSubfolderDialogTitle')
+        : t('renameFolderDialogTitle')
+    : '';
+
+  return (
+    <>
+      <aside
+        aria-label={t('structure')}
+        style={{ '--tree-width': `${treeWidth}px` } as CSSProperties}
+        className={cn(
+          'flex-col border-e border-line bg-surface',
+          'fixed bottom-0 start-0 top-[52px] z-40 w-[86vw] max-w-[340px] shadow-2xl',
+          'lg:static lg:z-auto lg:h-auto lg:w-[var(--tree-width)] lg:max-w-none lg:shrink-0 lg:shadow-none',
+          treeVisible ? 'lg:flex' : 'lg:hidden',
+          mobilePanel === 'tree' ? 'flex' : 'hidden',
+        )}
+      >
+        {/* Header */}
+        <div className="flex items-center gap-1 border-b border-line px-3 py-2.5">
+          <h2 className="min-w-0 flex-1 truncate text-xs font-bold uppercase tracking-wide text-muted">
+            {t('structure')}
+          </h2>
+          <Tip label={t('newNote')}>
+            <button
+              type="button"
+              onClick={() => void handleCreateRootNote()}
+              disabled={addingNote}
+              aria-label={t('newNote')}
+              className="flex h-8 w-8 items-center justify-center rounded-lg text-primary transition hover:bg-primary-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20 disabled:opacity-50"
+            >
+              <FilePlus2 className="h-4 w-4" aria-hidden />
+            </button>
+          </Tip>
+          <Tip label={t('newFolder')}>
+            <button
+              type="button"
+              onClick={() => setFolderDialog({ mode: 'new-root' })}
+              aria-label={t('newFolder')}
+              className="flex h-8 w-8 items-center justify-center rounded-lg text-muted transition hover:bg-surface-2 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20"
+            >
+              <FolderPlus className="h-4 w-4" aria-hidden />
+            </button>
+          </Tip>
+          <Tip label={t('close')}>
+            <button
+              type="button"
+              onClick={() => useUiStore.getState().setMobilePanel('none')}
+              aria-label={t('close')}
+              className="flex h-8 w-8 items-center justify-center rounded-lg text-muted hover:bg-surface-2 hover:text-ink lg:hidden"
+            >
+              <X className="h-4 w-4" aria-hidden />
+            </button>
+          </Tip>
+        </div>
+
+        {/* Search & tag filter */}
+        <div className="space-y-2 border-b border-line px-3 py-2.5">
+          <div className="relative">
+            <Search className="pointer-events-none absolute start-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted" aria-hidden />
+            <input
+              id="tree-search-input"
+              value={searchQuery}
+              onChange={(event) => setSearchQuery(event.target.value)}
+              placeholder={t('searchPlaceholder')}
+              aria-label={t('searchPlaceholder')}
+              className={cn(inputClass, 'h-8.5 rounded-lg ps-8 pe-8 text-xs')}
+            />
+            {searchQuery ? (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                aria-label={t('clear')}
+                className="absolute end-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted hover:text-ink"
+              >
+                <X className="h-3.5 w-3.5" aria-hidden />
+              </button>
+            ) : null}
+          </div>
+          <select
+            value={tagFilter}
+            onChange={(event) => setTagFilter(event.target.value)}
+            aria-label={t('filterByTag')}
+            title={t('filterByTag')}
+            className={cn(selectClass, 'h-8 rounded-lg text-xs')}
+          >
+            <option value="">{t('allTags')}</option>
+            {tags.map((tag) => (
+              <option key={tag.id} value={tag.id}>
+                {tag.name}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {/* Panel body */}
+        <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto px-2 py-2.5">
+          {searching ? (
+            <div>
+              <div className="flex items-center justify-between px-1.5 pb-1.5">
+                <h3 className="text-[11px] font-semibold text-muted">{t('searchResults')}</h3>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchQuery('');
+                    setTagFilter('');
+                  }}
+                  className="rounded px-1.5 py-0.5 text-[11px] font-medium text-primary hover:bg-primary-soft"
+                >
+                  {t('clear')}
+                </button>
+              </div>
+              {searchLoading && searchResults.length === 0 ? (
+                <p className="px-2 py-6 text-center text-xs text-muted">{t('loading')}</p>
+              ) : null}
+              {!searchLoading && !searchError && searchResults.length === 0 ? (
+                <p className="px-3 py-8 text-center text-xs leading-6 text-muted">{t('noSearchResults')}</p>
+              ) : null}
+              {searchError ? <p className="px-3 py-6 text-center text-xs text-danger">{searchError}</p> : null}
+              <div className="space-y-0.5">
+                {searchResults.map((result) => (
+                  <button
+                    key={result.id}
+                    type="button"
+                    onClick={() => openFromPanel(result.id)}
+                    className="flex w-full items-start gap-2.5 rounded-xl px-2.5 py-2 text-start transition hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20"
+                  >
+                    {result.dailyDate ? (
+                      <CalendarDays className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden />
+                    ) : (
+                      <FileText className="mt-0.5 h-4 w-4 shrink-0 text-muted" aria-hidden />
+                    )}
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[13px] font-medium text-ink">
+                        {result.title || t('untitled')}
+                      </span>
+                      {result.snippet ? (
+                        <span className="mt-0.5 line-clamp-2 block text-[11px] leading-5 text-muted">
+                          {result.snippet}
+                        </span>
+                      ) : null}
+                      {result.matches && result.matches.length > 0 ? (
+                        <span className="mt-1 flex flex-wrap items-center gap-1">
+                          {result.matches.map((match) => (
+                            <span
+                              key={match}
+                              className="rounded-full bg-primary-soft px-1.5 py-0.5 text-[9px] font-medium text-primary-strong"
+                            >
+                              {t(SEARCH_MATCH_KEYS[match] ?? 'searchMatchContent')}
+                            </span>
+                          ))}
+                          {(result.matchedNames ?? []).map((name) => (
+                            <span
+                              key={`name-${name}`}
+                              className="max-w-[120px] truncate rounded-full bg-surface-2 px-1.5 py-0.5 text-[9px] text-muted"
+                              title={name}
+                            >
+                              {name}
+                            </span>
+                          ))}
+                        </span>
+                      ) : null}
+                      <span className="mt-0.5 block truncate text-[10px] text-muted/80">
+                        {result.folderPath.join(' / ')}
+                      </span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <>
+              {/* Pinned section */}
+              {hasPinned ? (
+                <div className="mb-2.5 rounded-xl border border-line bg-surface-2/50 p-1">
+                  <div className="flex items-center gap-1.5 px-2 py-1.5">
+                    <Pin className="h-3 w-3 text-primary" aria-hidden />
+                    <h3 className="text-[10px] font-bold uppercase tracking-wide text-muted">
+                      {t('pinnedSection')}
+                    </h3>
+                  </div>
+                  <div className="scrollbar-thin max-h-44 space-y-0.5 overflow-y-auto">
+                    {pinnedFolders.map((folder) => (
+                      <button
+                        key={`pin-folder-${folder.id}`}
+                        type="button"
+                        onClick={() => openPinnedFolder(folder.id)}
+                        className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-start text-xs font-medium text-ink transition hover:bg-surface"
+                      >
+                        {folderIconFor(folder, true)}
+                        <span className="min-w-0 flex-1 truncate">{folder.name}</span>
+                        <Pin className="h-3 w-3 shrink-0 text-primary/70" aria-hidden />
+                      </button>
+                    ))}
+                    {pinnedNotes.map((note) => (
+                      <button
+                        key={`pin-note-${note.id}`}
+                        type="button"
+                        onClick={() => openFromPanel(note.id)}
+                        className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-start text-xs font-medium text-ink transition hover:bg-surface"
+                      >
+                        {note.dailyDate ? (
+                          <CalendarDays className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden />
+                        ) : (
+                          <FileText className="h-3.5 w-3.5 shrink-0 text-muted" aria-hidden />
+                        )}
+                        <span className="min-w-0 flex-1 truncate">{note.title || t('untitled')}</span>
+                        {note.favorite ? <Star className="h-3 w-3 shrink-0 fill-amber-400 text-amber-500" aria-hidden /> : null}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+
+              {/* Tree */}
+              <div role="tree" aria-label={t('structure')} className="space-y-0.5">
+                {flatRows.map((row) => {
+                  const key = `${row.kind}:${row.id}`;
+                  const drop = dropTarget?.key === key ? dropTarget.position : null;
+                  const dragActive = dragItem?.type === row.kind && dragItem?.id === row.id;
+
+                  if (row.kind === 'folder') {
+                    const open = !collapsedFolders[row.folder.id];
+                    const ChevronIcon = isRtl ? ChevronLeft : ChevronRight;
+                    return (
+                      <div
+                        key={key}
+                        role="treeitem"
+                        aria-expanded={open}
+                        aria-level={row.depth + 1}
+                        draggable
+                        onDragStart={(event) => handleDragStart(event, { type: 'folder', id: row.folder.id })}
+                        onDragEnd={clearDrag}
+                        onDragOver={(event) => handleDragOver(event, row)}
+                        onDrop={(event) => handleRowDrop(event, row)}
+                        className={cn(
+                          'group relative flex items-center gap-0.5 rounded-xl pe-0.5 transition-colors',
+                          selectedFolderId === row.folder.id ? 'bg-surface-2' : 'hover:bg-surface-2/70',
+                          dragActive && 'opacity-45',
+                          drop === 'inside' && 'bg-primary-soft ring-2 ring-primary/40',
+                        )}
+                        style={{ paddingInlineStart: `${row.depth * 14 + 2}px` }}
+                      >
+                        {drop === 'before' ? (
+                          <span className="pointer-events-none absolute inset-x-1 top-0 h-0.5 rounded-full bg-primary" aria-hidden />
+                        ) : null}
+                        {drop === 'after' ? (
+                          <span className="pointer-events-none absolute inset-x-1 bottom-0 h-0.5 rounded-full bg-primary" aria-hidden />
+                        ) : null}
+                        <button
+                          type="button"
+                          onClick={() => toggleCollapsed(row.folder.id)}
+                          aria-label={open ? t('collapseFolder') : t('expandFolder')}
+                          aria-expanded={open}
+                          className={cn(
+                            'flex h-7 w-6 shrink-0 items-center justify-center rounded-md text-muted transition hover:bg-surface hover:text-ink',
+                            !row.hasChildren && 'opacity-35',
+                          )}
+                        >
+                          {open ? <ChevronDown className="h-3.5 w-3.5" aria-hidden /> : <ChevronIcon className="h-3.5 w-3.5" aria-hidden />}
+                        </button>
+                        <button
+                          type="button"
+                          data-no-drag
+                          draggable={false}
+                          onClick={() => {
+                            selectFolder(row.folder.id);
+                            toggleCollapsed(row.folder.id);
+                          }}
+                          onDoubleClick={() => openPinnedFolder(row.folder.id)}
+                          className="flex min-w-0 flex-1 items-center gap-2 rounded-lg py-2 text-start text-[13px] font-semibold text-ink outline-none focus-visible:ring-2 focus-visible:ring-primary/20"
+                        >
+                          {folderIconFor(row.folder, open)}
+                          <span className="min-w-0 flex-1 truncate">{row.folder.name}</span>
+                          {row.folder.pinned ? <Pin className="h-3 w-3 shrink-0 text-primary/70" aria-hidden /> : null}
+                        </button>
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <button
+                              type="button"
+                              data-no-drag
+                              draggable={false}
+                              aria-label={`${t('more')}: ${row.folder.name}`}
+                              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-muted opacity-60 transition hover:bg-surface hover:text-ink focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20 group-hover:opacity-100 sm:opacity-0"
+                            >
+                              <MoreHorizontal className="h-4 w-4" aria-hidden />
+                            </button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="start">
+                            <DropdownMenuItem icon={<FilePlus2 className="h-4 w-4" />} onSelect={() => void handleCreateInFolder(row.folder.id)}>
+                              {t('folderNewNote')}
+                            </DropdownMenuItem>
+                            <DropdownMenuItem icon={<FolderPlus className="h-4 w-4" />} onSelect={() => setFolderDialog({ mode: 'new-sub', folder: row.folder })}>
+                              {t('folderNewSubfolder')}
+                            </DropdownMenuItem>
+                            <DropdownMenuItem icon={<FolderInput className="h-4 w-4" />} onSelect={() => setFolderDialog({ mode: 'rename', folder: row.folder })}>
+                              {t('folderRename')}
+                            </DropdownMenuItem>
+                            <DropdownMenuItem icon={<Pin className="h-4 w-4" />} onSelect={() => void handleToggleFolderPin(row.folder)}>
+                              {row.folder.pinned ? t('folderUnpin') : t('folderPin')}
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              icon={<FolderInput className="h-4 w-4" />}
+                              onSelect={() =>
+                                setMoveTarget({
+                                  type: 'folder',
+                                  id: row.folder.id,
+                                  name: row.folder.name,
+                                  parentId: row.folder.parentId,
+                                })
+                              }
+                            >
+                              {t('folderMove')}
+                            </DropdownMenuItem>
+                            {!row.folder.systemKey ? (
+                              <>
+                                <DropdownMenuSeparator />
+                                <DropdownMenuItem
+                                  destructive
+                                  icon={<Trash2 className="h-4 w-4" />}
+                                  onSelect={() => setDeleteTarget({ type: 'folder', id: row.folder.id, name: row.folder.name })}
+                                >
+                                  {t('folderDelete')}
+                                </DropdownMenuItem>
+                              </>
+                            ) : null}
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </div>
+                    );
+                  }
+
+                  // Note row
+                  return (
+                    <div
+                      key={key}
+                      role="treeitem"
+                      aria-selected={activeNoteId === row.note.id}
+                      aria-level={row.depth + 1}
+                      draggable
+                      onDragStart={(event) => handleDragStart(event, { type: 'note', id: row.note.id })}
+                      onDragEnd={clearDrag}
+                      onDragOver={(event) => handleDragOver(event, row)}
+                      onDrop={(event) => handleRowDrop(event, row)}
+                      className={cn(
+                        'group relative flex items-center gap-0.5 rounded-xl ps-5 pe-0.5 transition-colors',
+                        activeNoteId === row.note.id ? 'bg-primary-soft/70' : 'hover:bg-surface-2/70',
+                        dragActive && 'opacity-45',
+                        drop === 'inside' && 'bg-primary-soft ring-2 ring-primary/40',
+                      )}
+                      style={{ paddingInlineStart: `${row.depth * 14 + 22}px` }}
+                    >
+                      {drop === 'before' ? (
+                        <span className="pointer-events-none absolute inset-x-1 top-0 h-0.5 rounded-full bg-primary" aria-hidden />
+                      ) : null}
+                      {drop === 'after' ? (
+                        <span className="pointer-events-none absolute inset-x-1 bottom-0 h-0.5 rounded-full bg-primary" aria-hidden />
+                      ) : null}
+                      <button
+                        type="button"
+                        data-no-drag
+                        draggable={false}
+                        onClick={() => openFromPanel(row.note.id)}
+                        className="flex min-w-0 flex-1 items-center gap-2 rounded-lg py-2 text-start text-[13px] text-ink outline-none focus-visible:ring-2 focus-visible:ring-primary/20"
+                        title={row.note.title || t('untitled')}
+                      >
+                        {row.note.dailyDate ? (
+                          <CalendarDays className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden />
+                        ) : (
+                          <FileText className={cn('h-3.5 w-3.5 shrink-0', activeNoteId === row.note.id ? 'text-primary' : 'text-muted')} aria-hidden />
+                        )}
+                        <span className={cn('min-w-0 flex-1 truncate', activeNoteId === row.note.id && 'font-semibold')}>
+                          {row.note.title || t('untitled')}
+                        </span>
+                        {row.note.favorite ? (
+                          <Star className="h-3 w-3 shrink-0 fill-amber-400 text-amber-500" aria-hidden />
+                        ) : null}
+                        {row.note.pinned ? <Pin className="h-3 w-3 shrink-0 text-primary/70" aria-hidden /> : null}
+                      </button>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <button
+                            type="button"
+                            data-no-drag
+                            draggable={false}
+                            aria-label={`${t('more')}: ${row.note.title}`}
+                            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-muted opacity-60 transition hover:bg-surface hover:text-ink focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20 group-hover:opacity-100 sm:opacity-0"
+                          >
+                            <MoreHorizontal className="h-4 w-4" aria-hidden />
+                          </button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="start">
+                          <DropdownMenuItem icon={<FilePlus2 className="h-4 w-4" />} onSelect={() => openFromPanel(row.note.id, { newTab: true })}>
+                            {t('noteOpenNewTab')}
+                          </DropdownMenuItem>
+                          <DropdownMenuItem icon={<Pin className="h-4 w-4" />} onSelect={() => void handleToggleNoteFlag(row.note, 'pinned')}>
+                            {row.note.pinned ? t('noteUnpin') : t('notePin')}
+                          </DropdownMenuItem>
+                          <DropdownMenuItem icon={<Star className="h-4 w-4" />} onSelect={() => void handleToggleNoteFlag(row.note, 'favorite')}>
+                            {row.note.favorite ? t('noteFavoriteRemove') : t('noteFavoriteAdd')}
+                          </DropdownMenuItem>
+                          <DropdownMenuItem icon={<Copy className="h-4 w-4" />} onSelect={() => void handleDuplicateNote(row.note)}>
+                            {t('noteDuplicate')}
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            icon={<FolderInput className="h-4 w-4" />}
+                            onSelect={() =>
+                              setMoveTarget({
+                                type: 'note',
+                                id: row.note.id,
+                                name: row.note.title,
+                                parentId: row.note.folderId,
+                              })
+                            }
+                          >
+                            {t('noteMove')}
+                          </DropdownMenuItem>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem
+                            destructive
+                            icon={<Trash2 className="h-4 w-4" />}
+                            onSelect={() =>
+                              setDeleteTarget({ type: 'note', id: row.note.id, name: row.note.title || t('untitled') })
+                            }
+                          >
+                            {t('noteDelete')}
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Empty workspace call to action */}
+              {notes.length === 0 && folders.length <= 2 ? (
+                <div className="mx-1 mt-4 rounded-2xl border border-dashed border-line bg-surface-2/50 px-4 py-5 text-center">
+                  <span className="mx-auto flex h-10 w-10 items-center justify-center rounded-xl bg-primary-soft text-primary">
+                    <FilePlus2 className="h-5 w-5" aria-hidden />
+                  </span>
+                  <p className="mt-2.5 text-[13px] font-semibold text-ink">{t('emptyTreeTitle')}</p>
+                  <p className="mt-1 text-[11px] leading-5 text-muted">{t('emptyTreeHint')}</p>
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    className="mt-3"
+                    onClick={() => void handleCreateRootNote()}
+                    loading={addingNote}
+                  >
+                    <Plus className="h-3.5 w-3.5" aria-hidden />
+                    {t('newNote')}
+                  </Button>
+                </div>
+              ) : null}
+
+              {/* Root drop zone for folders */}
+              {dragItem?.type === 'folder' ? (
+                <div
+                  onDragOver={(event) => {
+                    event.preventDefault();
+                    event.dataTransfer.dropEffect = 'move';
+                    setDropTarget(null);
+                    setRootDropActive(true);
+                  }}
+                  onDragLeave={() => setRootDropActive(false)}
+                  onDrop={handleRootDrop}
+                  className={cn(
+                    'mt-3 flex items-center justify-center gap-2 rounded-xl border border-dashed px-3 py-3 text-center text-[11px] font-medium transition',
+                    rootDropActive
+                      ? 'border-primary bg-primary-soft text-primary-strong'
+                      : 'border-line bg-surface-2/40 text-muted',
+                  )}
+                >
+                  <GripVertical className="h-3.5 w-3.5" aria-hidden />
+                  {t('dropToRoot')}
+                </div>
+              ) : null}
+            </>
+          )}
+        </div>
+
+        <div className="hidden shrink-0 items-center gap-1.5 border-t border-line px-3 py-2 text-[10px] text-muted lg:flex">
+          <GripVertical className="h-3 w-3" aria-hidden />
+          {t('dragHint')}
+        </div>
+      </aside>
+
+      {/* Dialogs */}
+      <NameDialog
+        open={folderDialog !== null}
+        onOpenChange={(open) => {
+          if (!open) setFolderDialog(null);
+        }}
+        title={folderDialogTitle}
+        initialValue={folderDialog?.mode === 'rename' ? folderDialog.folder.name : ''}
+        placeholder={t('folderNamePlaceholder')}
+        submitLabel={folderDialog?.mode === 'rename' ? t('rename') : t('create')}
+        headerIcon={folderDialog?.mode === 'rename' ? <FolderInput className="h-4.5 w-4.5" aria-hidden /> : <FolderPlus className="h-4.5 w-4.5" aria-hidden />}
+        onSubmit={handleFolderDialogSubmit}
+      />
+
+      <MoveDialog target={moveTarget} onOpenChange={(open) => { if (!open) setMoveTarget(null); }} />
+
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) setDeleteTarget(null);
+        }}
+        title={deleteTarget?.type === 'folder' ? t('deleteFolderTitle') : t('deleteNoteTitle')}
+        description={
+          deleteTarget?.type === 'folder'
+            ? t('deleteFolderBody', { name: deleteTarget.name })
+            : t('deleteNoteBody', { name: deleteTarget?.name ?? '' })
+        }
+        confirmLabel={t('delete')}
+        cancelLabel={t('cancel')}
+        tone="danger"
+        onConfirm={handleDeleteConfirm}
+      />
+    </>
+  );
+}
+
+export const folderPathHelpers = { folderPathNames, localeUnused: null };

@@ -1,0 +1,684 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-primary: var(--primary);
+  --color-primary-strong: var(--primary-strong);
+  --color-primary-soft: var(--primary-soft);
+  --color-accent: var(--accent);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-warning: var(--warning);
+  --font-sans: "Vazirmatn Variable", "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+:root {
+  --canvas: #f4f6f8;
+  --surface: #ffffff;
+  --surface-2: #f8fafc;
+  --ink: #18212f;
+  --muted: #657084;
+  --line: #e3e7ee;
+  --primary: #0f766e;
+  --primary-strong: #0b5d57;
+  --primary-soft: #e6f4f2;
+  --accent: #b45309;
+  --danger: #b91c1c;
+  --danger-soft: #fef2f2;
+  --warning: #b45309;
+}
+
+* {
+  border-color: var(--line);
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--canvas);
+  color: var(--ink);
+  font-family: var(--font-app, var(--font-sans));
+  font-feature-settings: "ss01";
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
+
+::selection {
+  background: rgba(15, 118, 110, 0.2);
+}
+
+.scrollbar-thin {
+  scrollbar-width: thin;
+  scrollbar-color: #cbd5e1 transparent;
+}
+
+.scrollbar-thin::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.scrollbar-thin::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+.scrollbar-thin::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* Soft dotted background for the welcome state */
+.canvas-dots {
+  background-image: radial-gradient(rgba(15, 118, 110, 0.1) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+
+/* ------------------------------- Radix menus ------------------------------ */
+
+.menu-content {
+  min-width: 12rem;
+  max-width: min(22rem, calc(100vw - 1.5rem));
+  border-radius: 0.85rem;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  padding: 0.3rem;
+  box-shadow:
+    0 16px 40px -12px rgba(15, 23, 42, 0.24),
+    0 2px 6px rgba(15, 23, 42, 0.06);
+  z-index: 90;
+  transform-origin: var(--radix-dropdown-menu-content-transform-origin);
+  animation: menu-in 120ms ease-out;
+}
+
+@keyframes menu-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/* ------------------------------- Dialog ---------------------------------- */
+
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: rgba(15, 23, 42, 0.42);
+  backdrop-filter: blur(2px);
+  animation: fade-in 120ms ease-out;
+}
+
+.modal-content {
+  position: fixed;
+  z-index: 101;
+  inset-inline: 0;
+  top: 50%;
+  margin-inline: auto;
+  transform: translateY(-50%);
+  width: min(calc(100vw - 1.5rem), var(--modal-width, 32rem));
+  max-height: min(88vh, 900px);
+  display: flex;
+  flex-direction: column;
+  border-radius: 1.1rem;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  box-shadow:
+    0 32px 70px -20px rgba(15, 23, 42, 0.35),
+    0 2px 8px rgba(15, 23, 42, 0.06);
+  animation: modal-in 150ms ease-out;
+  overflow: hidden;
+}
+
+@keyframes modal-in {
+  from {
+    opacity: 0;
+    transform: translateY(calc(-50% + 8px)) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(-50%) scale(1);
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* ------------------------------- Editor ---------------------------------- */
+
+.note-editor .ProseMirror {
+  outline: none;
+  min-height: 55vh;
+  padding-bottom: 3rem;
+  font-size: var(--editor-font-size, 1.03rem);
+  line-height: 1.95;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.note-editor .ProseMirror > *:first-child {
+  margin-top: 0;
+}
+
+.note-editor .ProseMirror p,
+.note-editor .ProseMirror h1,
+.note-editor .ProseMirror h2,
+.note-editor .ProseMirror h3,
+.note-editor .ProseMirror h4,
+.note-editor .ProseMirror blockquote,
+.note-editor .ProseMirror li {
+  unicode-bidi: plaintext;
+}
+
+.note-editor .ProseMirror p {
+  margin: 0.6em 0;
+}
+
+.note-editor .ProseMirror p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  color: #9aa5b4;
+  float: inline-start;
+  height: 0;
+  pointer-events: none;
+  font-weight: 400;
+}
+
+.note-editor .ProseMirror h1,
+.note-editor .ProseMirror h2,
+.note-editor .ProseMirror h3,
+.note-editor .ProseMirror h4 {
+  font-weight: 800;
+  line-height: 1.5;
+  color: #101827;
+  margin: 1.25em 0 0.5em;
+}
+
+.note-editor .ProseMirror h1 {
+  font-size: 1.85rem;
+  letter-spacing: -0.01em;
+}
+
+.note-editor .ProseMirror h2 {
+  font-size: 1.48rem;
+}
+
+.note-editor .ProseMirror h3 {
+  font-size: 1.22rem;
+}
+
+.note-editor .ProseMirror h4 {
+  font-size: 1.06rem;
+}
+
+.note-editor .ProseMirror ul,
+.note-editor .ProseMirror ol {
+  padding-inline-start: 1.65rem;
+  margin: 0.6em 0;
+}
+
+.note-editor .ProseMirror ul {
+  list-style: disc;
+}
+
+.note-editor .ProseMirror ol {
+  list-style: decimal;
+}
+
+.note-editor .ProseMirror li {
+  margin: 0.2em 0;
+}
+
+.note-editor .ProseMirror li p {
+  margin: 0.2em 0;
+}
+
+.note-editor .ProseMirror li::marker {
+  color: var(--primary);
+}
+
+.note-editor .ProseMirror blockquote {
+  margin: 0.9rem 0;
+  padding: 0.55rem 1rem;
+  border-inline-start: 3px solid var(--primary);
+  background: var(--surface-2);
+  border-radius-inline: 0.25rem 0.7rem 0.7rem 0.25rem;
+  color: #475569;
+}
+
+.note-editor .ProseMirror code {
+  background: #eef2f6;
+  color: #0f172a;
+  padding: 0.12em 0.36em;
+  border-radius: 0.35rem;
+  font-family: var(--font-mono);
+  font-size: 0.86em;
+  direction: ltr;
+  unicode-bidi: embed;
+}
+
+.note-editor .ProseMirror pre {
+  background: #0f172a;
+  color: #e6edf7;
+  padding: 1rem 1.1rem;
+  border-radius: 0.85rem;
+  direction: ltr;
+  text-align: left;
+  overflow-x: auto;
+  margin: 0.95rem 0;
+  font-size: 0.88rem;
+  line-height: 1.75;
+  tab-size: 2;
+}
+
+.note-editor .ProseMirror pre code {
+  background: transparent;
+  color: inherit;
+  padding: 0;
+  border-radius: 0;
+  font-size: inherit;
+  white-space: pre;
+}
+
+.note-editor .ProseMirror hr {
+  border: none;
+  border-top: 2px dashed var(--line);
+  margin: 1.6rem 0;
+}
+
+.note-editor .ProseMirror a.external-link {
+  color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+  cursor: pointer;
+}
+
+.note-editor .ProseMirror a.internal-link {
+  color: var(--primary-strong);
+  background: var(--primary-soft);
+  border-radius: 0.42rem;
+  padding: 0.06em 0.42em;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: none;
+  border-bottom: 1px solid rgba(15, 118, 110, 0.35);
+  white-space: normal;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+.note-editor .ProseMirror a.internal-link:hover {
+  background: #d3ece8;
+}
+
+.note-editor .ProseMirror a.internal-link.is-missing {
+  color: var(--danger);
+  background: var(--danger-soft);
+  border-bottom: 1px dashed rgba(185, 28, 28, 0.55);
+}
+
+.note-editor .ProseMirror a.internal-link.is-missing::after {
+  content: " ⚠";
+  font-size: 0.85em;
+}
+
+.note-editor .ProseMirror img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: 0.8rem;
+  margin: 0.9rem 0;
+  box-shadow: 0 4px 18px -8px rgba(15, 23, 42, 0.25);
+}
+
+.note-editor .ProseMirror img.ProseMirror-selectednode {
+  outline: 3px solid rgba(15, 118, 110, 0.35);
+  outline-offset: 2px;
+}
+
+.note-editor .ProseMirror .tableWrapper {
+  overflow-x: auto;
+  margin: 1rem 0;
+  padding-bottom: 0.25rem;
+}
+
+.note-editor .ProseMirror table {
+  border-collapse: collapse;
+  table-layout: fixed;
+  width: 100%;
+  min-width: 320px;
+  overflow: hidden;
+}
+
+.note-editor .ProseMirror td,
+.note-editor .ProseMirror th {
+  position: relative;
+  min-width: 72px;
+  vertical-align: top;
+  border: 1px solid var(--line);
+  padding: 0.5rem 0.65rem;
+  box-sizing: border-box;
+}
+
+.note-editor .ProseMirror th {
+  background: var(--surface-2);
+  font-weight: 700;
+  text-align: start;
+}
+
+.note-editor .ProseMirror td p,
+.note-editor .ProseMirror th p {
+  margin: 0.12em 0;
+}
+
+.note-editor .ProseMirror .selectedCell::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: rgba(15, 118, 110, 0.08);
+  pointer-events: none;
+}
+
+.note-editor .ProseMirror .column-resize-handle {
+  position: absolute;
+  inset-inline-end: -2px;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  background: var(--primary);
+  pointer-events: none;
+}
+
+.note-editor .ProseMirror.resize-cursor {
+  cursor: col-resize;
+}
+
+.note-editor .ProseMirror [dir="rtl"] {
+  direction: rtl;
+  text-align: right;
+  unicode-bidi: isolate;
+}
+
+.note-editor .ProseMirror [dir="ltr"] {
+  direction: ltr;
+  text-align: left;
+  unicode-bidi: isolate;
+}
+
+.note-editor .ProseMirror mark {
+  background: #fde68a;
+  border-radius: 0.2rem;
+  padding: 0 0.15em;
+}
+
+.note-editor .ProseMirror [data-direction="rtl"] {
+  direction: rtl;
+  unicode-bidi: embed;
+}
+
+.note-editor .ProseMirror [data-direction="ltr"] {
+  direction: ltr;
+  unicode-bidi: embed;
+}
+
+/* Read-only mode: keep links clickable and text selectable */
+.note-editor .ProseMirror[contenteditable="false"] {
+  caret-color: transparent;
+}
+
+.markdown-source {
+  font-family: var(--font-mono);
+  font-size: 0.9rem;
+  line-height: 1.85;
+  direction: ltr;
+  text-align: left;
+  tab-size: 2;
+  resize: none;
+}
+
+/* Resize handle */
+.resize-handle {
+  width: 5px;
+  flex: none;
+  cursor: col-resize;
+  position: relative;
+  z-index: 10;
+  background: transparent;
+  transition: background 120ms ease;
+}
+
+.resize-handle::after {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 2px;
+  width: 1px;
+  background: var(--line);
+}
+
+.resize-handle:hover::after,
+.resize-handle[data-dragging="true"]::after {
+  width: 2px;
+  inset-inline-start: 1px;
+  background: var(--primary);
+}
+
+/* Don't show resize handles on small screens */
+@media (max-width: 1023px) {
+  .resize-handle {
+    display: none;
+  }
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+}
+
+/* ------------------------------ Dark theme ------------------------------- */
+
+:root[data-theme='dark'] {
+  --canvas: #0d131c;
+  --surface: #151d29;
+  --surface-2: #1c2635;
+  --ink: #e6ecf5;
+  --muted: #93a1b5;
+  --line: #2a3648;
+  --primary: #2bb3a3;
+  --primary-strong: #7fe0d4;
+  --primary-soft: #12312f;
+  --accent: #f59e0b;
+  --danger: #f87171;
+  --danger-soft: #3a1b1e;
+  --warning: #fbbf24;
+  color-scheme: dark;
+}
+
+:root[data-theme='dark'] body {
+  color-scheme: dark;
+}
+
+:root[data-theme='dark'] ::selection {
+  background: rgba(43, 179, 163, 0.32);
+}
+
+:root[data-theme='dark'] .scrollbar-thin {
+  scrollbar-color: #3a4759 transparent;
+}
+
+:root[data-theme='dark'] .scrollbar-thin::-webkit-scrollbar-thumb {
+  background: #3a4759;
+}
+
+:root[data-theme='dark'] .modal-overlay {
+  background: rgba(2, 6, 12, 0.62);
+}
+
+:root[data-theme='dark'] .note-editor .ProseMirror h1,
+:root[data-theme='dark'] .note-editor .ProseMirror h2,
+:root[data-theme='dark'] .note-editor .ProseMirror h3,
+:root[data-theme='dark'] .note-editor .ProseMirror h4 {
+  color: #f1f5fb;
+}
+
+:root[data-theme='dark'] .note-editor .ProseMirror blockquote {
+  background: var(--surface-2);
+  color: #b6c2d3;
+}
+
+:root[data-theme='dark'] .note-editor .ProseMirror code {
+  background: #243044;
+  color: #e6edf7;
+}
+
+:root[data-theme='dark'] .note-editor .ProseMirror pre {
+  background: #0a1019;
+  border: 1px solid var(--line);
+}
+
+:root[data-theme='dark'] .note-editor .ProseMirror a.internal-link {
+  color: var(--primary-strong);
+}
+
+:root[data-theme='dark'] .note-editor .ProseMirror a.internal-link:hover {
+  background: #1a4340;
+}
+
+:root[data-theme='dark'] .note-editor .ProseMirror th {
+  background: var(--surface-2);
+}
+
+:root[data-theme='dark'] .canvas-dots {
+  background-image: radial-gradient(rgba(127, 224, 212, 0.12) 1px, transparent 1px);
+}
+
+/* --------------------------- Editor tables extra -------------------------- */
+
+.note-editor .ProseMirror table .column-resize-handle {
+  background-color: var(--primary);
+}
+
+.note-editor .ProseMirror .tableWrapper {
+  border-radius: 0.75rem;
+}
+
+.note-editor .ProseMirror td[style*='background-color'],
+.note-editor .ProseMirror th[style*='background-color'] {
+  background-clip: padding-box;
+}
+
+/* ------------------------------- Canvas ----------------------------------- */
+
+.canvas-surface {
+  background-image: radial-gradient(rgba(15, 118, 110, 0.16) 1px, transparent 1px);
+  background-size: 22px 22px;
+  touch-action: none;
+}
+
+:root[data-theme='dark'] .canvas-surface {
+  background-image: radial-gradient(rgba(127, 224, 212, 0.14) 1px, transparent 1px);
+}
+
+.canvas-card {
+  box-shadow: 0 6px 20px -10px rgba(15, 23, 42, 0.28);
+}
+
+/* -------------------------- Form controls (shared) ------------------------ */
+
+.field-input {
+  width: 100%;
+  border-radius: 0.7rem;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  padding: 0.45rem 0.7rem;
+  font-size: 13px;
+  color: var(--ink);
+  outline: none;
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+
+.field-input:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.12);
+}
+
+:root[data-theme='dark'] .field-input:focus {
+  box-shadow: 0 0 0 3px rgba(43, 179, 163, 0.18);
+}
+
+.field-input::placeholder {
+  color: var(--muted);
+  opacity: 0.75;
+}
+
+.segmented {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.15rem;
+  border-radius: 0.8rem;
+  background: var(--surface-2);
+  padding: 0.2rem;
+}
+
+.segmented > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  border-radius: 0.6rem;
+  padding: 0.32rem 0.65rem;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.segmented > button:hover {
+  color: var(--ink);
+}
+
+.segmented > button[aria-pressed='true'] {
+  background: var(--surface);
+  color: var(--primary-strong);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);
+}
+
+.dark-light-amber {
+  background: #fffbeb;
+}
