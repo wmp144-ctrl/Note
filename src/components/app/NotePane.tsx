@@ -778,20 +778,24 @@ export function NotePane({ noteId, active }: NotePaneProps) {
 
   if (loading && !note) {
     return (
-      <div className="flex h-full flex-col bg-surface p-4 sm:p-7" role="status" aria-label={t('loading')}>
+      <div className="flex h-full flex-col bg-surface px-4 pt-5 sm:px-8" role="status" aria-label={t('loading')}>
         <span className="sr-only">{t('loading')}</span>
-        <div className="skeleton h-4 w-48" />
-        <div className="mt-4 skeleton h-9 w-2/3" />
-        <div className="mt-6 flex gap-2">
-          <div className="skeleton h-8 w-24" />
-          <div className="skeleton h-8 w-16" />
-        </div>
-        <div className="mt-8 space-y-3">
-          <div className="skeleton h-4 w-full" />
-          <div className="skeleton h-4 w-11/12" />
-          <div className="skeleton h-4 w-4/5" />
-          <div className="skeleton h-4 w-10/12" />
-          <div className="skeleton h-4 w-2/3" />
+        <div className="mx-auto w-full" style={{ maxWidth: 'var(--content-max-width, 768px)' }}>
+          <div className="skeleton h-3.5 w-40" />
+          <div className="mt-5 skeleton h-9 w-2/3" />
+          <div className="mt-5 flex gap-2">
+            <div className="skeleton h-9 w-40 rounded-xl" />
+            <div className="ms-auto skeleton h-8 w-8" />
+            <div className="skeleton h-8 w-8" />
+          </div>
+          <div className="mt-6 skeleton h-10 w-full rounded-xl" />
+          <div className="mt-9 space-y-3.5">
+            <div className="skeleton h-4 w-full" />
+            <div className="skeleton h-4 w-11/12" />
+            <div className="skeleton h-4 w-4/5" />
+            <div className="skeleton h-4 w-10/12" />
+            <div className="skeleton h-4 w-2/3" />
+          </div>
         </div>
       </div>
     );
@@ -831,7 +835,7 @@ export function NotePane({ noteId, active }: NotePaneProps) {
   const statusMeta: Record<SaveStatus, { label: string; className: string; icon: React.ReactNode }> = {
     saved: {
       label: t('statusSaved'),
-      className: 'text-emerald-700',
+      className: 'text-success',
       icon: <CheckCircle2 className="h-3.5 w-3.5" aria-hidden />,
     },
     saving: {
@@ -841,7 +845,7 @@ export function NotePane({ noteId, active }: NotePaneProps) {
     },
     unsaved: {
       label: t('statusUnsaved'),
-      className: 'text-amber-700',
+      className: 'text-warning',
       icon: <PencilLine className="h-3.5 w-3.5" aria-hidden />,
     },
     error: {
@@ -863,7 +867,7 @@ export function NotePane({ noteId, active }: NotePaneProps) {
       type="button"
       onClick={() => handleModeChange(value)}
       aria-pressed={mode === value}
-      className={`flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium transition ${
+      className={`flex h-7.5 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium transition-colors duration-150 ${
         mode === value ? 'bg-surface text-primary-strong shadow-sm' : 'text-muted hover:text-ink'
       }`}
     >
@@ -875,10 +879,10 @@ export function NotePane({ noteId, active }: NotePaneProps) {
   return (
     <div className={cn('note-pane-shell flex h-full min-h-0 flex-col bg-surface', focusMode && 'py-2')}>
       {/* Header */}
-      <div className="pane-header shrink-0 border-b border-line px-4 pt-3 sm:px-7">
+      <div className="pane-header shrink-0 border-b border-line px-4 pt-3.5 sm:px-7">
         {note.coverUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={note.coverUrl} alt={t('noteCover')} className="mb-2.5 h-28 w-full rounded-2xl object-cover sm:h-36" />
+          <img src={note.coverUrl} alt={t('noteCover')} className="mb-3 h-28 w-full rounded-2xl object-cover shadow-sm sm:h-36" />
         ) : null}
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
           <nav className="flex min-w-0 flex-1 items-center gap-1 text-[12.5px] text-muted" aria-label={t('infoLocation')}>
@@ -927,7 +931,7 @@ export function NotePane({ noteId, active }: NotePaneProps) {
 
         <div className="mt-2">
           {mode === 'read' ? (
-            <h1 dir="auto" className="pb-1 text-2xl font-extrabold leading-[1.6] text-ink sm:text-[1.7rem]">
+            <h1 dir="auto" className="pb-1 text-2xl font-extrabold leading-[1.5] tracking-tight text-ink sm:text-[1.75rem]">
               {note.icon ? <span className="me-1.5">{note.icon}</span> : null}
               {title || t('untitled')}
             </h1>
@@ -940,29 +944,27 @@ export function NotePane({ noteId, active }: NotePaneProps) {
                 onChange={(event) => handleTitleChange(event.target.value)}
                 placeholder={t('titlePlaceholder')}
                 aria-label={t('titlePlaceholder')}
-                className="min-w-0 flex-1 border-none bg-transparent px-0 pb-1 pt-0.5 text-2xl font-extrabold leading-[1.6] text-ink outline-none placeholder:font-semibold placeholder:text-muted/40 sm:text-[1.7rem]"
+                className="min-w-0 flex-1 border-none bg-transparent px-0 pb-1 pt-0.5 text-2xl font-extrabold leading-[1.5] tracking-tight text-ink outline-none placeholder:font-semibold placeholder:text-muted/40 sm:text-[1.75rem]"
               />
             </div>
           )}
         </div>
 
         <div className="no-print mt-1.5 flex flex-wrap items-center gap-2 pb-2.5">
-          <div className="inline-flex rounded-xl bg-surface-2 p-1" role="group">
+          <div className="inline-flex rounded-xl border border-line/60 bg-surface-2 p-1" role="group">
             {modeButton('edit', t('modeEdit'), <PencilLine className="h-3.5 w-3.5" aria-hidden />)}
             {modeButton('source', t('modeSource'), <FileCode2 className="h-3.5 w-3.5" aria-hidden />)}
             {modeButton('read', t('modeRead'), <BookOpen className="h-3.5 w-3.5" aria-hidden />)}
           </div>
 
-          <div className="ms-auto flex items-center gap-1">
+          <div className="ms-auto flex items-center gap-0.5">
             <Tip label={typewriterMode ? `${t('typewriterMode')} ✓` : t('typewriterMode')}>
               <button
                 type="button"
                 onClick={toggleTypewriter}
                 aria-label={t('typewriterMode')}
                 aria-pressed={typewriterMode}
-                className={`flex h-8 w-8 items-center justify-center rounded-lg transition ${
-                  typewriterMode ? 'bg-primary-soft text-primary-strong' : 'text-muted hover:bg-surface-2 hover:text-ink'
-                }`}
+                className={`icon-btn icon-btn-sm ${typewriterMode ? 'bg-primary-soft text-primary-strong' : ''}`}
               >
                 <AlignCenter className="h-4 w-4" aria-hidden />
               </button>
@@ -973,9 +975,7 @@ export function NotePane({ noteId, active }: NotePaneProps) {
                 onClick={toggleFocusMode}
                 aria-label={focusMode ? t('exitFocusMode') : t('focusMode')}
                 aria-pressed={focusMode}
-                className={`flex h-8 w-8 items-center justify-center rounded-lg transition ${
-                  focusMode ? 'bg-primary-soft text-primary-strong' : 'text-muted hover:bg-surface-2 hover:text-ink'
-                }`}
+                className={`icon-btn icon-btn-sm ${focusMode ? 'bg-primary-soft text-primary-strong' : ''}`}
               >
                 <Focus className="h-4 w-4" aria-hidden />
               </button>
@@ -989,9 +989,7 @@ export function NotePane({ noteId, active }: NotePaneProps) {
                 }}
                 aria-label={t('tocToggle')}
                 aria-pressed={tocOpen}
-                className={`flex h-8 w-8 items-center justify-center rounded-lg transition ${
-                  tocOpen ? 'bg-primary-soft text-primary-strong' : 'text-muted hover:bg-surface-2 hover:text-ink'
-                }`}
+                className={`icon-btn icon-btn-sm ${tocOpen ? 'bg-primary-soft text-primary-strong' : ''}`}
               >
                 <List className="h-4 w-4" aria-hidden />
               </button>
@@ -1002,9 +1000,7 @@ export function NotePane({ noteId, active }: NotePaneProps) {
                 onClick={() => void handleToggleFlag('pinned')}
                 aria-label={note.pinned ? t('noteUnpin') : t('notePin')}
                 aria-pressed={note.pinned}
-                className={`flex h-8 w-8 items-center justify-center rounded-lg transition ${
-                  note.pinned ? 'bg-primary-soft text-primary-strong' : 'text-muted hover:bg-surface-2 hover:text-ink'
-                }`}
+                className="icon-btn icon-btn-sm"
               >
                 <Pin className="h-4 w-4" aria-hidden />
               </button>
@@ -1015,9 +1011,7 @@ export function NotePane({ noteId, active }: NotePaneProps) {
                 onClick={() => void handleToggleFlag('favorite')}
                 aria-label={note.favorite ? t('noteFavoriteRemove') : t('noteFavoriteAdd')}
                 aria-pressed={note.favorite}
-                className={`flex h-8 w-8 items-center justify-center rounded-lg transition ${
-                  note.favorite ? 'bg-amber-50 text-amber-600' : 'text-muted hover:bg-surface-2 hover:text-ink'
-                }`}
+                className="icon-btn icon-btn-sm icon-btn-amber"
               >
                 <Star className={`h-4 w-4 ${note.favorite ? 'fill-amber-400' : ''}`} aria-hidden />
               </button>
@@ -1026,8 +1020,8 @@ export function NotePane({ noteId, active }: NotePaneProps) {
         </div>
 
         {tocOpen ? (
-          <div className="mb-2.5 rounded-2xl border border-line bg-surface-2/50 p-2">
-            <p className="px-1.5 pb-1 text-[12px] font-bold uppercase tracking-wide text-muted">{t('tocTitle')}</p>
+          <div className="ds-card-soft mb-2.5 p-2">
+            <p className="ds-label px-1.5 pb-1">{t('tocTitle')}</p>
             {tocItems.length === 0 ? (
               <p className="px-1.5 py-1.5 text-[12.5px] text-muted">{t('tocEmpty')}</p>
             ) : (
@@ -1038,7 +1032,7 @@ export function NotePane({ noteId, active }: NotePaneProps) {
                     type="button"
                     onClick={() => goToHeading(item.pos)}
                     style={{ paddingInlineStart: `${Math.max(0, item.level - 1) * 12 + 6}px` }}
-                    className="block w-full truncate rounded-lg py-1 pe-2 text-start text-[12px] text-ink transition hover:bg-surface hover:text-primary-strong"
+                    className="block w-full truncate rounded-lg py-1 pe-2 text-start text-[12px] text-ink transition-colors hover:bg-surface hover:text-primary-strong"
                   >
                     {item.text}
                   </button>
@@ -1112,7 +1106,7 @@ export function NotePane({ noteId, active }: NotePaneProps) {
       </div>
 
       {/* Editor body */}
-      <div ref={scrollRef} className="scrollbar-thin min-h-0 flex-1 overflow-y-auto px-4 pb-12 pt-5 sm:px-8">
+      <div ref={scrollRef} className="scrollbar-thin min-h-0 flex-1 overflow-y-auto px-4 pb-16 pt-5 sm:px-8">
         <div className="mx-auto w-full" style={{ maxWidth: 'var(--content-max-width, 768px)' }}>
           <div
             className={mode === 'source' ? 'hidden' : undefined}

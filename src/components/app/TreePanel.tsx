@@ -546,8 +546,8 @@ export function TreePanel() {
         )}
       >
         {/* Header */}
-        <div className="flex items-center gap-1 border-b border-line px-3 py-2.5">
-          <h2 className="min-w-0 flex-1 truncate text-xs font-bold uppercase tracking-wide text-muted">
+        <div className="flex items-center gap-0.5 border-b border-line px-3 py-3">
+          <h2 className="ds-label min-w-0 flex-1 truncate ps-1">
             {t('structure')}
           </h2>
           <Tip label={t('bulkSelectMode')}>
@@ -560,10 +560,7 @@ export function TreePanel() {
               }}
               aria-label={t('bulkSelectMode')}
               aria-pressed={selectMode}
-              className={cn(
-                'flex h-8 w-8 items-center justify-center rounded-lg text-muted transition hover:bg-surface-2 hover:text-ink',
-                selectMode && 'bg-primary-soft text-primary-strong',
-              )}
+              className="icon-btn icon-btn-sm"
             >
               <CheckSquare2 className="h-4 w-4" aria-hidden />
             </button>
@@ -574,7 +571,7 @@ export function TreePanel() {
               onClick={() => void handleCreateRootNote()}
               disabled={addingNote}
               aria-label={t('newNote')}
-              className="flex h-8 w-8 items-center justify-center rounded-lg text-primary transition hover:bg-primary-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20 disabled:opacity-50"
+              className="icon-btn icon-btn-sm icon-btn-accent"
             >
               <FilePlus2 className="h-4 w-4" aria-hidden />
             </button>
@@ -584,7 +581,7 @@ export function TreePanel() {
               type="button"
               onClick={() => setFolderDialog({ mode: 'new-root' })}
               aria-label={t('newFolder')}
-              className="flex h-8 w-8 items-center justify-center rounded-lg text-muted transition hover:bg-surface-2 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20"
+              className="icon-btn icon-btn-sm"
             >
               <FolderPlus className="h-4 w-4" aria-hidden />
             </button>
@@ -594,7 +591,7 @@ export function TreePanel() {
               type="button"
               onClick={() => useUiStore.getState().setMobilePanel('none')}
               aria-label={t('close')}
-              className="flex h-8 w-8 items-center justify-center rounded-lg text-muted hover:bg-surface-2 hover:text-ink lg:hidden"
+              className="icon-btn icon-btn-sm lg:hidden"
             >
               <X className="h-4 w-4" aria-hidden />
             </button>
@@ -602,7 +599,7 @@ export function TreePanel() {
         </div>
 
         {/* Search & tag filter */}
-        <div className="space-y-2 border-b border-line px-3 py-2.5">
+        <div className="space-y-2.5 border-b border-line px-3 py-3">
           <div className="relative">
             <Search className="pointer-events-none absolute start-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted" aria-hidden />
             <input
@@ -611,7 +608,7 @@ export function TreePanel() {
               onChange={(event) => setSearchQuery(event.target.value)}
               placeholder={t('searchPlaceholder')}
               aria-label={t('searchPlaceholder')}
-              className={cn(inputClass, 'h-8.5 rounded-lg ps-8 pe-8 text-xs')}
+              className={cn(inputClass, 'h-9 rounded-[0.65rem] bg-surface-2/50 ps-8 pe-8 text-xs')}
             />
             {searchQuery ? (
               <button
@@ -694,7 +691,7 @@ export function TreePanel() {
                     setBulkFolderId(selectedFolderId ?? '');
                     setBulkDialog('move');
                   }}
-                  className="flex items-center gap-1 rounded-lg border border-line bg-surface px-1.5 py-1 text-[12px] font-medium text-ink hover:bg-surface-2 disabled:opacity-50"
+                  className="flex items-center gap-1 rounded-lg border border-line bg-surface-2 px-2 py-1 text-[11.5px] font-medium text-ink transition-colors hover:border-line-strong hover:bg-surface disabled:opacity-45"
                 >
                   <FolderInput className="h-3 w-3" aria-hidden /> {t('bulkMove')}
                 </button>
@@ -706,7 +703,7 @@ export function TreePanel() {
                     setBulkTagIds([]);
                     setBulkDialog('tags');
                   }}
-                  className="flex items-center gap-1 rounded-lg border border-line bg-surface px-1.5 py-1 text-[12px] font-medium text-ink hover:bg-surface-2 disabled:opacity-50"
+                  className="flex items-center gap-1 rounded-lg border border-line bg-surface-2 px-2 py-1 text-[11.5px] font-medium text-ink transition-colors hover:border-line-strong hover:bg-surface disabled:opacity-45"
                 >
                   <Tag className="h-3 w-3" aria-hidden /> {t('bulkTags')}
                 </button>
@@ -718,7 +715,7 @@ export function TreePanel() {
                     setBulkPropValue('');
                     setBulkDialog('property');
                   }}
-                  className="flex items-center gap-1 rounded-lg border border-line bg-surface px-1.5 py-1 text-[12px] font-medium text-ink hover:bg-surface-2 disabled:opacity-50"
+                  className="flex items-center gap-1 rounded-lg border border-line bg-surface-2 px-2 py-1 text-[11.5px] font-medium text-ink transition-colors hover:border-line-strong hover:bg-surface disabled:opacity-45"
                 >
                   <SlidersHorizontal className="h-3 w-3" aria-hidden /> {t('bulkProperty')}
                 </button>
@@ -726,7 +723,7 @@ export function TreePanel() {
                   type="button"
                   disabled={bulkBusy}
                   onClick={() => void exportSelected('md')}
-                  className="flex items-center gap-1 rounded-lg border border-line bg-surface px-1.5 py-1 text-[12px] font-medium text-ink hover:bg-surface-2 disabled:opacity-50"
+                  className="flex items-center gap-1 rounded-lg border border-line bg-surface-2 px-2 py-1 text-[11.5px] font-medium text-ink transition-colors hover:border-line-strong hover:bg-surface disabled:opacity-45"
                 >
                   <Download className="h-3 w-3" aria-hidden /> {t('bulkExport')}
                 </button>
@@ -734,7 +731,7 @@ export function TreePanel() {
                   type="button"
                   disabled={bulkBusy}
                   onClick={() => void exportSelected('html')}
-                  className="flex items-center gap-1 rounded-lg border border-line bg-surface px-1.5 py-1 text-[12px] font-medium text-ink hover:bg-surface-2 disabled:opacity-50"
+                  className="flex items-center gap-1 rounded-lg border border-line bg-surface-2 px-2 py-1 text-[11.5px] font-medium text-ink transition-colors hover:border-line-strong hover:bg-surface disabled:opacity-45"
                 >
                   <FileCode2 className="h-3 w-3" aria-hidden /> {t('bulkExportHtml')}
                 </button>
@@ -742,7 +739,7 @@ export function TreePanel() {
                   type="button"
                   disabled={bulkBusy}
                   onClick={() => setBulkDeleteOpen(true)}
-                  className="flex items-center gap-1 rounded-lg border border-line bg-surface px-1.5 py-1 text-[12px] font-medium text-danger hover:bg-danger-soft disabled:opacity-50"
+                  className="flex items-center gap-1 rounded-lg border border-line bg-surface-2 px-2 py-1 text-[11.5px] font-medium text-danger transition-colors hover:border-red-300 hover:bg-danger-soft disabled:opacity-45"
                 >
                   <Trash2 className="h-3 w-3" aria-hidden /> {t('bulkDelete')}
                 </button>
@@ -781,7 +778,7 @@ export function TreePanel() {
                     key={result.id}
                     type="button"
                     onClick={() => openFromPanel(result.id)}
-                    className="flex w-full items-start gap-2.5 rounded-xl px-2.5 py-2 text-start transition hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20"
+                    className="flex w-full items-start gap-2.5 rounded-xl px-2.5 py-2.5 text-start transition-colors hover:bg-surface-2"
                   >
                     {result.dailyDate ? (
                       <CalendarDays className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden />
@@ -830,7 +827,7 @@ export function TreePanel() {
             <>
               {/* Pinned section */}
               {hasPinned && !selectMode ? (
-                <div className="mb-2.5 rounded-xl border border-line bg-surface-2/50 p-1">
+                <div className="ds-card-soft mb-2.5 rounded-xl p-1">
                   <button
                     type="button"
                     onClick={() => toggleTreeSection('pinned')}
@@ -838,7 +835,7 @@ export function TreePanel() {
                     className="flex w-full items-center gap-1.5 rounded-lg px-2 py-1.5 text-start transition hover:bg-surface"
                   >
                     <Pin className="h-3 w-3 text-primary" aria-hidden />
-                    <h3 className="min-w-0 flex-1 text-[12px] font-bold uppercase tracking-wide text-muted">
+                    <h3 className="ds-label min-w-0 flex-1">
                       {t('pinnedSection')}
                     </h3>
                     <ChevronDown
@@ -853,7 +850,7 @@ export function TreePanel() {
                           key={`pin-folder-${folder.id}`}
                           type="button"
                           onClick={() => openPinnedFolder(folder.id)}
-                          className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-start text-xs font-medium text-ink transition hover:bg-surface"
+                          className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-start text-xs font-medium text-ink transition-colors hover:bg-surface"
                         >
                           {folderIconFor(folder, true)}
                           <span className="min-w-0 flex-1 truncate">{folder.name}</span>
@@ -865,7 +862,7 @@ export function TreePanel() {
                           key={`pin-note-${note.id}`}
                           type="button"
                           onClick={() => openFromPanel(note.id)}
-                          className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-start text-xs font-medium text-ink transition hover:bg-surface"
+                          className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-start text-xs font-medium text-ink transition-colors hover:bg-surface"
                         >
                           {note.dailyDate ? (
                             <CalendarDays className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden />
@@ -883,7 +880,7 @@ export function TreePanel() {
 
               {/* Recently edited section */}
               {!selectMode && recentNotes.length > 0 ? (
-                <div className="mb-2.5 rounded-xl border border-line bg-surface-2/50 p-1">
+                <div className="ds-card-soft mb-2.5 rounded-xl p-1">
                   <button
                     type="button"
                     onClick={() => toggleTreeSection('recent')}
@@ -891,7 +888,7 @@ export function TreePanel() {
                     className="flex w-full items-center gap-1.5 rounded-lg px-2 py-1.5 text-start transition hover:bg-surface"
                   >
                     <Clock3 className="h-3 w-3 text-primary" aria-hidden />
-                    <h3 className="min-w-0 flex-1 text-[12px] font-bold uppercase tracking-wide text-muted">
+                    <h3 className="ds-label min-w-0 flex-1">
                       {t('recentSection')}
                     </h3>
                     <ChevronDown
@@ -906,7 +903,7 @@ export function TreePanel() {
                           key={`recent-${note.id}`}
                           type="button"
                           onClick={() => openFromPanel(note.id)}
-                          className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-start text-xs font-medium text-ink transition hover:bg-surface"
+                          className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-start text-xs font-medium text-ink transition-colors hover:bg-surface"
                         >
                           {note.icon ? (
                             <span className="shrink-0 text-[14px] leading-none">{note.icon}</span>
@@ -924,7 +921,7 @@ export function TreePanel() {
               ) : null}
 
               {/* Tree */}
-              <div role="tree" aria-label={t('structure')} className="space-y-0.5">
+              <div role="tree" aria-label={t('structure')} className="space-y-px">
                 {flatRows.map((row) => {
                   const key = `${row.kind}:${row.id}`;
                   const drop = dropTarget?.key === key ? dropTarget.position : null;
@@ -945,8 +942,8 @@ export function TreePanel() {
                         onDragOver={(event) => handleDragOver(event, row)}
                         onDrop={(event) => handleRowDrop(event, row)}
                         className={cn(
-                          'group relative flex items-center gap-0.5 rounded-xl pe-0.5 transition-colors',
-                          selectedFolderId === row.folder.id ? 'bg-surface-2' : 'hover:bg-surface-2/70',
+                          'group relative flex items-center gap-0.5 rounded-lg pe-0.5 transition-colors',
+                          selectedFolderId === row.folder.id ? 'bg-surface-2 font-semibold' : 'hover:bg-surface-2/70',
                           dragActive && 'opacity-45',
                           drop === 'inside' && 'bg-primary-soft ring-2 ring-primary/40',
                         )}
@@ -1055,8 +1052,8 @@ export function TreePanel() {
                       onDragOver={(event) => handleDragOver(event, row)}
                       onDrop={(event) => handleRowDrop(event, row)}
                       className={cn(
-                        'group relative flex items-center gap-0.5 rounded-xl ps-5 pe-0.5 transition-colors',
-                        activeNoteId === row.note.id ? 'bg-primary-soft/70' : 'hover:bg-surface-2/70',
+                        'group relative flex items-center gap-0.5 rounded-lg ps-5 pe-0.5 transition-colors',
+                        activeNoteId === row.note.id ? 'bg-primary-soft' : 'hover:bg-surface-2/70',
                         dragActive && 'opacity-45',
                         drop === 'inside' && 'bg-primary-soft ring-2 ring-primary/40',
                       )}
@@ -1158,7 +1155,7 @@ export function TreePanel() {
 
               {/* Empty workspace call to action */}
               {notes.length === 0 && folders.length <= 2 ? (
-                <div className="mx-1 mt-4 rounded-2xl border border-dashed border-line bg-surface-2/50 px-4 py-5 text-center">
+                <div className="mx-1 mt-4 rounded-2xl border border-dashed border-line bg-surface-2/40 px-4 py-6 text-center">
                   <span className="mx-auto flex h-10 w-10 items-center justify-center rounded-xl bg-primary-soft text-primary">
                     <FilePlus2 className="h-5 w-5" aria-hidden />
                   </span>

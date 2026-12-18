@@ -195,7 +195,7 @@ export function DailyNotesDialog({ open, onOpenChange }: DailyNotesDialogProps) 
       </div>
 
       {error ? (
-        <p className="mt-3 rounded-xl border border-red-200 bg-danger-soft px-3 py-2 text-xs leading-6 text-danger">
+        <p className="banner-danger mt-3 rounded-xl px-3 py-2 text-xs leading-6">
           {error}
         </p>
       ) : null}

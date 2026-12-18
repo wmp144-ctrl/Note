@@ -37,7 +37,7 @@ export function Toaster() {
           <button
             type="button"
             onClick={() => dismiss(item.id)}
-            className="-me-1 ms-1 mt-0.5 rounded p-0.5 opacity-60 transition hover:opacity-100"
+            className="-me-1 ms-1 mt-0.5 rounded-md p-1 opacity-60 transition hover:bg-black/5 hover:opacity-100"
             aria-label={t('close')}
           >
             <X className="h-3.5 w-3.5" aria-hidden />

@@ -118,7 +118,7 @@ export function TrashDialog({ open, onOpenChange }: TrashDialogProps) {
         ) : null}
 
         {error ? (
-          <div className="rounded-xl border border-red-200 bg-danger-soft px-3 py-3 text-center text-xs text-danger">
+          <div className="banner-danger rounded-xl px-3 py-3 text-center text-xs">
             <p>{error}</p>
             <Button variant="secondary" size="sm" className="mt-2" onClick={() => void loadItems()}>
               {t('retry')}

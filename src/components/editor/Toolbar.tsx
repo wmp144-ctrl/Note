@@ -58,10 +58,7 @@ function ToolButton({ label, active, disabled, onClick, children }: ToolButtonPr
         aria-pressed={active ? true : undefined}
         disabled={disabled}
         onClick={onClick}
-        className={cn(
-          'flex h-8 min-w-8 items-center justify-center gap-1 rounded-lg px-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20 disabled:opacity-35',
-          active ? 'bg-primary-soft text-primary-strong' : 'text-ink/80 hover:bg-surface-2 hover:text-ink',
-        )}
+        className="ds-tool-btn"
       >
         {children}
       </button>
@@ -112,7 +109,7 @@ export function Toolbar({ editor, onOpenDialog }: ToolbarProps) {
   return (
     <div>
     <div
-      className="flex flex-wrap items-center gap-1 rounded-2xl border border-line bg-surface-2/70 p-1.5"
+      className="ds-toolbar"
       role="toolbar"
       aria-label={t('editorToolbarLabel')}
     >
@@ -125,11 +122,11 @@ export function Toolbar({ editor, onOpenDialog }: ToolbarProps) {
         </ToolButton>
       </div>
 
-      <span className="mx-0.5 hidden h-5 w-px bg-line sm:block" aria-hidden />
+      <span className="ds-divider-v" aria-hidden />
 
       <select
         aria-label={t('toolbarParagraph')}
-        className="h-8 rounded-lg border border-transparent bg-transparent px-2 text-xs font-medium text-ink outline-none transition hover:bg-surface focus:border-line focus:bg-surface"
+        className="ds-select-mini"
         value={headingActive}
         onChange={(event) => {
           const value = event.target.value;
@@ -144,7 +141,7 @@ export function Toolbar({ editor, onOpenDialog }: ToolbarProps) {
         <option value="h4">{t('toolbarHeading4')}</option>
       </select>
 
-      <span className="mx-0.5 hidden h-5 w-px bg-line sm:block" aria-hidden />
+      <span className="ds-divider-v" aria-hidden />
 
       <div className="flex items-center gap-0.5">
         <ToolButton label={t('toolbarBold')} active={editor.isActive('bold')} onClick={() => editor.chain().focus().toggleBold().run()}>
@@ -164,7 +161,7 @@ export function Toolbar({ editor, onOpenDialog }: ToolbarProps) {
         </ToolButton>
       </div>
 
-      <span className="mx-0.5 hidden h-5 w-px bg-line sm:block" aria-hidden />
+      <span className="ds-divider-v" aria-hidden />
 
       <div className="flex items-center gap-0.5">
         <ToolButton label={t('toolbarBulletList')} active={editor.isActive('bulletList')} onClick={() => editor.chain().focus().toggleBulletList().run()}>
@@ -184,7 +181,7 @@ export function Toolbar({ editor, onOpenDialog }: ToolbarProps) {
         </ToolButton>
       </div>
 
-      <span className="mx-0.5 hidden h-5 w-px bg-line sm:block" aria-hidden />
+      <span className="ds-divider-v" aria-hidden />
 
       <div className="flex items-center gap-0.5">
         <ToolButton label={t('toolbarLink')} active={editor.isActive('link')} onClick={() => onOpenDialog('link')}>
@@ -221,7 +218,7 @@ export function Toolbar({ editor, onOpenDialog }: ToolbarProps) {
 
       {editor.isActive('codeBlock') ? (
         <>
-          <span className="mx-0.5 hidden h-5 w-px bg-line sm:block" aria-hidden />
+          <span className="ds-divider-v" aria-hidden />
           <select
             aria-label={t('codeLanguage')}
             title={t('codeLanguage')}
@@ -229,7 +226,7 @@ export function Toolbar({ editor, onOpenDialog }: ToolbarProps) {
             onChange={(event) =>
               editor.chain().focus().updateAttributes('codeBlock', { language: event.target.value || null }).run()
             }
-            className="h-8 rounded-lg border border-line bg-surface px-2 text-xs text-ink outline-none focus:border-primary"
+            className="ds-select-mini border-line bg-surface"
           >
             <option value="">{t('codeLanguage')}</option>
             <option value="js">JavaScript</option>
@@ -246,7 +243,7 @@ export function Toolbar({ editor, onOpenDialog }: ToolbarProps) {
 
       {editor.isActive('table') ? (
         <>
-          <span className="mx-0.5 hidden h-5 w-px bg-line sm:block" aria-hidden />
+          <span className="ds-divider-v" aria-hidden />
           <div className="flex items-center gap-0.5 rounded-lg bg-primary-soft/60 px-0.5">
             <ToolButton label={t('toolbarTableAddRow')} onClick={() => editor.chain().focus().addRowAfter().run()}>
               <Rows3 className="h-4 w-4" aria-hidden />
@@ -271,7 +268,7 @@ export function Toolbar({ editor, onOpenDialog }: ToolbarProps) {
         </>
       ) : null}
 
-      <span className="mx-0.5 hidden h-5 w-px bg-line sm:block" aria-hidden />
+      <span className="ds-divider-v" aria-hidden />
 
       <div className="flex items-center gap-0.5" role="group" aria-label={t('toolbarDirection')}>
         <ArrowLeftRight className="mx-1 h-3.5 w-3.5 text-muted" aria-hidden />

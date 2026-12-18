@@ -26,10 +26,10 @@ export function Tip({ label, children, side = 'bottom' }: TipProps) {
         <RadixTooltip.Content
           side={side}
           sideOffset={6}
-          className="z-[120] max-w-[260px] rounded-lg bg-[#101827] px-2.5 py-1.5 text-xs leading-5 text-white shadow-lg"
+          className="z-[120] max-w-[260px] rounded-lg bg-ink px-2.5 py-1.5 text-[12px] font-medium leading-5 text-surface shadow-lg"
         >
           {label}
-          <RadixTooltip.Arrow className="fill-[#101827]" />
+          <RadixTooltip.Arrow className="fill-ink" />
         </RadixTooltip.Content>
       </RadixTooltip.Portal>
     </RadixTooltip.Root>

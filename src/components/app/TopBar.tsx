@@ -112,11 +112,11 @@ function ReminderBell() {
           onClick={() => setOpen((value) => !value)}
           aria-label={t('reminderTitle')}
           aria-expanded={open}
-          className="relative flex h-9 w-9 items-center justify-center rounded-xl text-muted transition hover:bg-surface-2 hover:text-ink"
+          className="icon-btn relative"
         >
-          <Bell className="h-4.5 w-4.5" aria-hidden />
+          <Bell className="h-[18px] w-[18px]" aria-hidden />
           {visible.length > 0 ? (
-            <span className="absolute -end-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-500 px-1 text-[11px] font-bold leading-none text-white">
+            <span className="absolute end-0.5 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-500 px-1 text-[11px] font-bold leading-none text-white ring-2 ring-surface">
               {visible.length > 99 ? '99+' : visible.length}
             </span>
           ) : null}
@@ -125,14 +125,14 @@ function ReminderBell() {
       {open ? (
         <>
           <button type="button" className="fixed inset-0 z-40 cursor-default" aria-label={t('close')} onClick={() => setOpen(false)} />
-          <div className="absolute end-0 top-11 z-50 w-80 rounded-2xl border border-line bg-surface p-2 shadow-2xl">
-            <p className="px-2 py-1.5 text-xs font-bold text-ink">{t('reminderTitle')}</p>
+          <div className="pane-enter absolute end-0 top-12 z-50 w-80 max-w-[calc(100vw-1rem)] rounded-2xl border border-line bg-surface p-2 shadow-[var(--shadow-lg)]">
+            <p className="ds-label px-2 pb-1 pt-1.5">{t('reminderTitle')}</p>
             {visible.length === 0 ? (
-              <p className="px-2 py-4 text-center text-[12px] text-muted">{t('reminderEmpty')}</p>
+              <p className="px-2 py-5 text-center text-[12.5px] text-muted">{t('reminderEmpty')}</p>
             ) : (
               <ul className="scrollbar-thin max-h-72 space-y-1 overflow-y-auto">
                 {visible.map((item) => (
-                  <li key={keyFor(item)} className="flex items-start gap-1.5 rounded-xl bg-surface-2/60 p-2">
+                  <li key={keyFor(item)} className="flex items-start gap-1.5 rounded-xl p-2 transition-colors hover:bg-surface-2">
                     <button
                       type="button"
                       onClick={() => {
@@ -142,8 +142,8 @@ function ReminderBell() {
                       }}
                       className="min-w-0 flex-1 text-start"
                     >
-                      <span className="block truncate text-xs font-semibold text-ink">{item.title || t('untitled')}</span>
-                      <span className="mt-0.5 block text-[12px] text-muted">
+                      <span className="block truncate text-[12.5px] font-semibold text-ink">{item.title || t('untitled')}</span>
+                      <span className="mt-0.5 block text-[11.5px] leading-5 text-muted">
                         {item.kind === 'property' ? `${t('reminderProperty')} · ${item.label}` : t('reminderDue')}
                         {item.dueAt
                           ? ` · ${new Date(item.dueAt).toLocaleString(locale === 'fa' ? 'fa-IR' : 'en-US', { dateStyle: 'short', timeStyle: 'short' })}`
@@ -153,7 +153,7 @@ function ReminderBell() {
                     <button
                       type="button"
                       onClick={() => dismiss(item)}
-                      className="shrink-0 rounded-lg px-1.5 py-0.5 text-[11px] text-muted hover:bg-surface hover:text-ink"
+                      className="shrink-0 rounded-lg px-1.5 py-1 text-[11.5px] font-medium text-muted transition hover:bg-surface-2 hover:text-ink"
                     >
                       {t('reminderDismiss')}
                     </button>
@@ -253,64 +253,57 @@ export function TopBar({ dialog, onDialogChange }: TopBarProps) {
   const infoActive = mobilePanel === 'info' ? true : infoVisible && mobilePanel === 'none';
   const activeSection: SectionKind = dialog === 'bases' ? 'bases' : dialog === 'canvas' ? 'canvas' : 'notes';
 
-  const iconButton =
-    'relative flex h-9 w-9 items-center justify-center rounded-xl text-muted transition hover:bg-surface-2 hover:text-ink';
-  const sectionItem =
-    'flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[12.5px] font-medium transition';
-
   const sections: Array<{ id: SectionKind; label: string; icon: React.ReactNode; dialog: AppDialogKind | null }> = [
-    { id: 'notes', label: t('sectionNotes'), icon: <FileText className="h-4 w-4" aria-hidden />, dialog: null },
-    { id: 'bases', label: t('sectionBases'), icon: <Table2 className="h-4 w-4" aria-hidden />, dialog: 'bases' },
-    { id: 'canvas', label: t('sectionCanvas'), icon: <Workflow className="h-4 w-4" aria-hidden />, dialog: 'canvas' },
+    { id: 'notes', label: t('sectionNotes'), icon: <FileText className="h-3.5 w-3.5" aria-hidden />, dialog: null },
+    { id: 'bases', label: t('sectionBases'), icon: <Table2 className="h-3.5 w-3.5" aria-hidden />, dialog: 'bases' },
+    { id: 'canvas', label: t('sectionCanvas'), icon: <Workflow className="h-3.5 w-3.5" aria-hidden />, dialog: 'canvas' },
   ];
 
   const themeIcon =
     theme === 'system' ? (
-      <Monitor className="h-4.5 w-4.5" aria-hidden />
+      <Monitor className="h-[18px] w-[18px]" aria-hidden />
     ) : resolveTheme(theme) === 'dark' ? (
-      <Sun className="h-4.5 w-4.5" aria-hidden />
+      <Sun className="h-[18px] w-[18px]" aria-hidden />
     ) : (
-      <Moon className="h-4.5 w-4.5" aria-hidden />
+      <Moon className="h-[18px] w-[18px]" aria-hidden />
     );
 
   const themeLabel =
     theme === 'system' ? t('themeSystem') : theme === 'dark' ? t('settingsThemeDark') : t('settingsThemeLight');
 
   return (
-    <header className="no-print relative z-30 flex h-[52px] shrink-0 items-center gap-1 border-b border-line bg-surface px-2 sm:gap-1.5 sm:px-4">
+    <header className="no-print relative z-30 flex h-[52px] shrink-0 items-center gap-1 border-b border-line bg-surface/95 px-2 backdrop-blur supports-[backdrop-filter]:bg-surface/85 sm:gap-1.5 sm:px-4">
       <Tip label={t('toggleTree')}>
         <button
           type="button"
           onClick={handleTreeToggle}
           aria-label={t('toggleTree')}
           aria-pressed={treeActive}
-          className={cn(iconButton, treeActive && 'bg-primary-soft text-primary-strong')}
+          className="icon-btn"
         >
-          <PanelRight className="h-4.5 w-4.5 rtl:block ltr:hidden" aria-hidden />
-          <PanelLeft className="hidden h-4.5 w-4.5 ltr:block" aria-hidden />
+          <PanelRight className="h-[18px] w-[18px] rtl:block ltr:hidden" aria-hidden />
+          <PanelLeft className="hidden h-[18px] w-[18px] ltr:block" aria-hidden />
         </button>
       </Tip>
 
       <div className="mx-0.5 flex min-w-0 items-center gap-2 sm:mx-1">
-        <span className="flex h-8.5 w-8.5 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-primary to-primary-strong text-white shadow-sm">
-          <NotebookPen className="h-4.5 w-4.5" aria-hidden />
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[0.65rem] bg-gradient-to-br from-primary to-primary-strong text-white shadow-sm ring-1 ring-black/5">
+          <NotebookPen className="h-4 w-4" aria-hidden />
         </span>
-        <div className="hidden min-w-0 sm:block">
-          <div className="flex items-center gap-2">
-            <span className="text-[15px] font-extrabold leading-5 tracking-tight text-ink">{t('appName')}</span>
-            {workspaceName ? (
-              <span className="hidden max-w-[160px] truncate rounded-full bg-surface-2 px-2 py-0.5 text-[12px] font-medium text-muted xl:inline-block">
-                {workspaceName}
-              </span>
-            ) : null}
-          </div>
+        <div className="hidden min-w-0 items-center gap-2 sm:flex">
+          <span className="text-[15px] font-extrabold leading-5 tracking-tight text-ink">{t('appName')}</span>
+          {workspaceName ? (
+            <span className="hidden max-w-[170px] truncate rounded-full border border-line bg-surface-2 px-2 py-0.5 text-[11.5px] font-medium leading-5 text-muted xl:inline-block">
+              {workspaceName}
+            </span>
+          ) : null}
         </div>
       </div>
 
       {/* Section switcher */}
       <nav
         aria-label={t('appName')}
-        className="ms-1 hidden items-center gap-0.5 rounded-xl bg-surface-2 p-1 sm:flex"
+        className="ms-1 hidden items-center gap-0.5 rounded-xl border border-line/70 bg-surface-2/70 p-1 sm:flex"
       >
         {sections.map((section) => {
           const active = activeSection === section.id;
@@ -321,8 +314,10 @@ export function TopBar({ dialog, onDialogChange }: TopBarProps) {
               aria-current={active ? 'page' : undefined}
               onClick={() => openDialog(section.id === 'notes' && !['bases', 'canvas'].includes(dialog ?? '') ? dialog : section.dialog)}
               className={cn(
-                sectionItem,
-                active ? 'bg-surface text-primary-strong shadow-sm' : 'text-muted hover:text-ink',
+                'flex h-7.5 items-center gap-1.5 rounded-lg px-2.5 text-[12.5px] font-medium transition-all duration-150',
+                active
+                  ? 'bg-surface font-semibold text-primary-strong shadow-sm ring-1 ring-line/60'
+                  : 'text-muted hover:bg-surface/60 hover:text-ink',
               )}
             >
               {section.icon}
@@ -333,18 +328,16 @@ export function TopBar({ dialog, onDialogChange }: TopBarProps) {
       </nav>
 
       <div className="ms-auto flex items-center gap-0.5 sm:gap-1">
-        {/* Search bar */}
+        {/* Search trigger */}
         <button
           type="button"
           onClick={() => openDialog('search')}
           aria-label={t('searchButton')}
-          className="group flex h-9 items-center gap-2 rounded-xl border border-line bg-surface-2/60 px-2.5 text-[12.5px] text-muted transition hover:border-primary/40 hover:bg-surface hover:text-ink sm:w-48 lg:w-60"
+          className="group flex h-9 w-9 items-center justify-center gap-2 rounded-xl border border-line bg-surface-2/50 px-0 text-[12.5px] text-muted transition-colors duration-150 hover:border-line-strong hover:bg-surface hover:text-ink sm:w-48 sm:justify-start sm:px-2.5 lg:w-60 xl:w-72"
         >
-          <Search className="h-4 w-4 shrink-0" aria-hidden />
+          <Search className="h-4 w-4 shrink-0 transition-colors group-hover:text-primary" aria-hidden />
           <span className="hidden flex-1 truncate text-start sm:inline">{t('searchButton')}</span>
-          <kbd className="hidden shrink-0 rounded-md border border-line bg-surface px-1.5 py-0.5 font-mono text-[11px] text-muted lg:inline">
-            ⌘⇧F
-          </kbd>
+          <kbd className="ds-kbd hidden shrink-0 xl:inline-flex">⌘⇧F</kbd>
         </button>
 
         <ReminderBell />
@@ -354,9 +347,9 @@ export function TopBar({ dialog, onDialogChange }: TopBarProps) {
             type="button"
             onClick={() => openDialog('palette')}
             aria-label={t('commandPalette')}
-            className={cn(iconButton, 'hidden sm:flex')}
+            className="icon-btn hidden sm:inline-flex"
           >
-            <Command className="h-4.5 w-4.5" aria-hidden />
+            <Command className="h-[18px] w-[18px]" aria-hidden />
           </button>
         </Tip>
 
@@ -367,7 +360,7 @@ export function TopBar({ dialog, onDialogChange }: TopBarProps) {
             disabled={switchingTheme}
             aria-label={t('toggleTheme')}
             aria-pressed={resolveTheme(theme) === 'dark'}
-            className={iconButton}
+            className="icon-btn"
           >
             {themeIcon}
           </button>
@@ -375,15 +368,11 @@ export function TopBar({ dialog, onDialogChange }: TopBarProps) {
 
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <button
-              type="button"
-              aria-label={t('moreMenu')}
-              className={iconButton}
-            >
-              <MoreHorizontal className="h-4.5 w-4.5" aria-hidden />
+            <button type="button" aria-label={t('moreMenu')} className="icon-btn">
+              <MoreHorizontal className="h-[18px] w-[18px]" aria-hidden />
             </button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
+          <DropdownMenuContent align="end" className="w-56">
             <DropdownMenuItem icon={<LayoutTemplate className="h-4 w-4" />} onSelect={() => openDialog('templates')}>
               {t('templates')}
             </DropdownMenuItem>
@@ -395,7 +384,11 @@ export function TopBar({ dialog, onDialogChange }: TopBarProps) {
             </DropdownMenuItem>
             <DropdownMenuItem icon={<Trash2 className="h-4 w-4" />} onSelect={() => openDialog('trash')}>
               {t('trash')}
-              {trashCount > 0 ? <span className="ms-1 text-[12px] text-muted">({trashCount})</span> : null}
+              {trashCount > 0 ? (
+                <span className="ms-1.5 inline-flex min-w-5 items-center justify-center rounded-full bg-surface-2 px-1.5 text-[11px] font-semibold text-muted">
+                  {trashCount}
+                </span>
+              ) : null}
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem icon={<Command className="h-4 w-4" />} onSelect={() => openDialog('palette')}>
@@ -408,6 +401,7 @@ export function TopBar({ dialog, onDialogChange }: TopBarProps) {
             >
               {locale === 'fa' ? 'English' : 'فارسی'}
             </DropdownMenuItem>
+            <DropdownMenuSeparator />
             <DropdownMenuItem icon={<Settings className="h-4 w-4" />} onSelect={() => openDialog('settings')}>
               {t('settings')}
             </DropdownMenuItem>
@@ -422,10 +416,10 @@ export function TopBar({ dialog, onDialogChange }: TopBarProps) {
             onClick={handleInfoToggle}
             aria-label={t('toggleInfo')}
             aria-pressed={infoActive}
-            className={cn(iconButton, infoActive && 'bg-primary-soft text-primary-strong')}
+            className="icon-btn"
           >
-            <PanelLeft className="h-4.5 w-4.5 rtl:block ltr:hidden" aria-hidden />
-            <PanelRight className="hidden h-4.5 w-4.5 ltr:block" aria-hidden />
+            <PanelLeft className="h-[18px] w-[18px] rtl:block ltr:hidden" aria-hidden />
+            <PanelRight className="hidden h-[18px] w-[18px] ltr:block" aria-hidden />
           </button>
         </Tip>
       </div>

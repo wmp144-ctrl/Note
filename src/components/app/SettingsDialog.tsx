@@ -117,7 +117,7 @@ function RangeField({
         onTouchEnd={commit}
         onKeyUp={commit}
         onBlur={commit}
-        className="h-1.5 w-full cursor-pointer accent-[var(--primary)]"
+        className="ds-range"
       />
     </div>
   );
@@ -143,10 +143,10 @@ function Toggle({
         role="switch"
         aria-checked={checked}
         onClick={() => onChange(!checked)}
-        className={`relative h-5.5 w-10 shrink-0 rounded-full transition ${checked ? 'bg-primary' : 'bg-line'}`}
+        className={`relative h-5.5 w-10 shrink-0 rounded-full transition-colors duration-200 ${checked ? 'bg-primary' : 'bg-line-strong'}`}
       >
         <span
-          className={`absolute top-0.5 h-4.5 w-4.5 rounded-full bg-white shadow transition-all ${
+          className={`absolute top-0.5 h-4.5 w-4.5 rounded-full bg-white shadow-sm transition-all duration-200 ${
             checked ? 'start-[1.15rem]' : 'start-0.5'
           }`}
         />
@@ -167,12 +167,12 @@ function SectionCard({
   hint?: string;
 }) {
   return (
-    <section className="rounded-2xl border border-line bg-surface-2/40 p-4">
-      <div className="mb-3 flex items-center gap-2">
-        <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-primary-soft text-primary">
+    <section className="ds-card p-4">
+      <div className="mb-3.5 flex items-center gap-2.5">
+        <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary-soft text-primary">
           {icon}
         </span>
-        <h3 className="text-sm font-semibold text-ink">{title}</h3>
+        <h3 className="text-[13.5px] font-bold text-ink">{title}</h3>
       </div>
       <div className="space-y-3">{children}</div>
       {hint ? <p className="mt-3 text-[12.5px] leading-5 text-muted">{hint}</p> : null}
@@ -463,7 +463,7 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
         </>
       }
     >
-      <div className="mb-4 flex flex-wrap gap-1.5 border-b border-line pb-3" role="tablist">
+      <div className="mb-4 grid grid-cols-2 gap-1 rounded-xl border border-line/60 bg-surface-2 p-1 sm:flex sm:flex-wrap" role="tablist">
         {tabs.map((item) => (
           <button
             key={item.id}
@@ -471,10 +471,10 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
             role="tab"
             aria-selected={tab === item.id}
             onClick={() => setTab(item.id)}
-            className={`flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium transition ${
+            className={`flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-[12.5px] font-medium transition-colors duration-150 sm:flex-1 ${
               tab === item.id
-                ? 'bg-primary-soft text-primary-strong'
-                : 'text-muted hover:bg-surface-2 hover:text-ink'
+                ? 'bg-surface text-primary-strong shadow-sm ring-1 ring-line/60'
+                : 'text-muted hover:text-ink'
             }`}
           >
             {item.icon}

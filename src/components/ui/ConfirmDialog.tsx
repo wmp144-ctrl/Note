@@ -78,7 +78,7 @@ export function ConfirmDialog({
       }
     >
       {error ? (
-        <p className="rounded-xl border border-red-200 bg-danger-soft px-3 py-2 text-[13px] leading-6 text-danger">
+        <p className="banner-danger rounded-xl px-3 py-2 text-[13px] leading-6">
           {error}
         </p>
       ) : (

@@ -18,6 +18,7 @@ export const DropdownMenuContent = forwardRef<
         ref={ref}
         sideOffset={sideOffset}
         align={align}
+        collisionPadding={10}
         className={cn('menu-content', className)}
         {...props}
       />
@@ -37,7 +38,7 @@ export const DropdownMenuItem = forwardRef<ElementRef<typeof DropdownPrimitive.I
       <DropdownPrimitive.Item
         ref={ref}
         className={cn(
-          'relative flex cursor-pointer select-none items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] outline-none transition-colors data-[disabled]:pointer-events-none data-[disabled]:opacity-45',
+          'relative flex cursor-pointer select-none items-center gap-2.5 rounded-[0.6rem] px-2.5 py-2 text-[13px] outline-none transition-colors data-[disabled]:pointer-events-none data-[disabled]:opacity-45',
           destructive
             ? 'text-danger data-[highlighted]:bg-danger-soft'
             : 'text-ink data-[highlighted]:bg-surface-2',
@@ -45,7 +46,7 @@ export const DropdownMenuItem = forwardRef<ElementRef<typeof DropdownPrimitive.I
         )}
         {...props}
       >
-        {icon ? <span className="flex h-4 w-4 shrink-0 items-center justify-center text-muted">{icon}</span> : null}
+        {icon ? <span className="flex h-4 w-4 shrink-0 items-center justify-center text-muted [&_svg]:h-4 [&_svg]:w-4">{icon}</span> : null}
         <span className="min-w-0 flex-1">{children}</span>
         {selected ? <Check className="h-4 w-4 shrink-0 text-primary" /> : null}
       </DropdownPrimitive.Item>
@@ -59,7 +60,7 @@ export function DropdownMenuSeparator() {
 
 export function DropdownMenuLabel({ children }: { children: ReactNode }) {
   return (
-    <DropdownPrimitive.Label className="px-2.5 pb-1 pt-1.5 text-[12.5px] font-medium uppercase tracking-wide text-muted">
+    <DropdownPrimitive.Label className="ds-label px-2.5 pb-1 pt-2">
       {children}
     </DropdownPrimitive.Label>
   );

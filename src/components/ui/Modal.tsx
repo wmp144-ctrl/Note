@@ -49,22 +49,22 @@ export function Modal({
           className={cn('modal-content', className)}
           style={{ '--modal-width': widths[size] } as CSSProperties}
         >
-          <div className="flex items-start gap-3 border-b border-line px-5 py-4 sm:px-6">
+          <div className="flex items-start gap-3 border-b border-line bg-surface px-5 py-4 sm:px-6">
             {headerIcon ? (
               <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary-soft text-primary">
                 {headerIcon}
               </span>
             ) : null}
             <div className="min-w-0 flex-1">
-              <Dialog.Title className="text-base font-bold leading-7 text-ink">{title}</Dialog.Title>
+              <Dialog.Title className="text-[15px] font-bold leading-7 tracking-tight text-ink">{title}</Dialog.Title>
               {description ? (
-                <Dialog.Description className="mt-0.5 text-[13px] leading-6 text-muted">
+                <Dialog.Description className="mt-0.5 text-[12.5px] leading-6 text-muted">
                   {description}
                 </Dialog.Description>
               ) : null}
             </div>
             <Dialog.Close
-              className="-me-1 -mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted transition hover:bg-surface-2 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20"
+              className="icon-btn icon-btn-sm -me-1 -mt-1"
               aria-label={t('close')}
             >
               <X className="h-4 w-4" aria-hidden />

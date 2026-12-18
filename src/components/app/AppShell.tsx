@@ -139,7 +139,7 @@ export function AppShell({ initialData }: AppShellProps) {
           <button
             type="button"
             onClick={toggleFocusMode}
-            className="no-print fixed end-3 top-3 z-50 flex h-9 items-center gap-1.5 rounded-xl border border-line bg-surface/90 px-3 text-[12.5px] font-medium text-ink shadow-lg backdrop-blur transition hover:bg-surface"
+            className="no-print icon-btn fixed end-3 top-3 z-50 w-auto gap-1.5 border border-line bg-surface/90 px-3 text-[12.5px] font-medium text-ink shadow-[var(--shadow-md)] backdrop-blur transition hover:bg-surface"
           >
             <Minimize2 className="h-4 w-4" aria-hidden />
             {t('exitFocusMode')}
@@ -187,7 +187,7 @@ export function AppShell({ initialData }: AppShellProps) {
               type="button"
               aria-label={t('close')}
               onClick={() => setMobilePanel('none')}
-              className="fixed inset-x-0 bottom-0 top-[52px] z-30 cursor-default bg-[#0f172a]/35 backdrop-blur-[1px] lg:hidden"
+              className="fixed inset-x-0 bottom-0 top-[52px] z-30 cursor-default bg-[#0b1220]/40 backdrop-blur-[2px] lg:hidden"
             />
           ) : null}
         </div>

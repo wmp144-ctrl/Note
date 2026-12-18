@@ -158,7 +158,7 @@ export function LinkDialog({ open, onOpenChange, editor }: LinkDialogProps) {
           />
         </div>
         {error ? (
-          <p className="rounded-xl border border-red-200 bg-danger-soft px-3 py-2 text-xs leading-6 text-danger">
+          <p className="banner-danger rounded-xl px-3 py-2 text-xs leading-6">
             {error}
           </p>
         ) : null}
@@ -474,7 +474,7 @@ export function ImageDialog({ open, onOpenChange, editor, noteId, onAttachmentAd
         </div>
 
         {error ? (
-          <p className="rounded-xl border border-red-200 bg-danger-soft px-3 py-2 text-xs leading-6 text-danger">
+          <p className="banner-danger rounded-xl px-3 py-2 text-xs leading-6">
             {error}
           </p>
         ) : null}

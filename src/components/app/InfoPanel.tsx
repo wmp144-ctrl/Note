@@ -572,7 +572,7 @@ function AddPropertyDialog({ open, onOpenChange, noteId, assigned, onAdded }: Ad
         </div>
 
         {error ? (
-          <p className="rounded-xl border border-red-200 bg-danger-soft px-3 py-2 text-xs leading-6 text-danger">
+          <p className="banner-danger rounded-xl px-3 py-2 text-xs leading-6">
             {error}
           </p>
         ) : null}
@@ -973,7 +973,7 @@ function VersionsDialog({ open, onOpenChange, noteId }: VersionsDialogProps) {
                             {t('infoVersionNumber', { version: version.version })}
                           </span>
                           {isCurrent ? (
-                            <span className="rounded-full bg-emerald-100 px-1.5 py-0.5 text-[11px] font-semibold text-emerald-800">
+                            <span className="chip-success">
                               {t('versionsCurrent')}
                             </span>
                           ) : null}
@@ -1065,10 +1065,10 @@ function VersionsDialog({ open, onOpenChange, noteId }: VersionsDialogProps) {
                   hasChanges ? (
                     <div>
                       <div className="mb-2 flex flex-wrap items-center gap-2 text-[12px]">
-                        <span className="rounded-full bg-emerald-100 px-2 py-0.5 font-semibold text-emerald-800">
+                        <span className="chip-success">
                           {t('versionsAdded', { count: addedCount })}
                         </span>
-                        <span className="rounded-full bg-red-100 px-2 py-0.5 font-semibold text-red-800">
+                        <span className="chip-danger">
                           {t('versionsRemoved', { count: removedCount })}
                         </span>
                       </div>
@@ -1079,9 +1079,9 @@ function VersionsDialog({ open, onOpenChange, noteId }: VersionsDialogProps) {
                             dir="auto"
                             className={
                               line.kind === 'added'
-                                ? 'bg-emerald-50 px-2 text-emerald-900'
+                                ? 'diff-added px-2'
                                 : line.kind === 'removed'
-                                  ? 'bg-red-50 px-2 text-red-900 line-through decoration-red-400/60'
+                                  ? 'diff-removed px-2'
                                   : 'px-2 text-muted'
                             }
                           >
@@ -1136,8 +1136,8 @@ function Section({
   return (
     <section className="border-b border-line px-4 py-4 last:border-b-0">
       <div className="mb-2.5 flex items-center gap-2">
-        <span className="text-primary">{icon}</span>
-        <h3 className="min-w-0 flex-1 text-[12.5px] font-bold uppercase tracking-wide text-muted">{title}</h3>
+        <span className="flex h-6 w-6 items-center justify-center rounded-md bg-primary-soft text-primary [&_svg]:h-3.5 [&_svg]:w-3.5">{icon}</span>
+        <h3 className="ds-label min-w-0 flex-1">{title}</h3>
         {action}
       </div>
       {children}
@@ -1579,18 +1579,18 @@ export function InfoPanel({ noteId }: InfoPanelProps) {
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={detail.coverUrl} alt={t('noteCover')} className="aspect-[16/7] w-full rounded-xl border border-line object-cover" />
               ) : null}
-              <div className="rounded-xl border border-line bg-surface-2/40 p-2.5">
+              <div className="ds-card-soft rounded-xl p-2.5">
                 <p className="mb-1.5 flex items-center gap-1.5 text-[12.5px] font-semibold text-ink">
                   <Bell className="h-3.5 w-3.5 text-primary" aria-hidden />
                   {t('noteReminder')}
                 </p>
-                <div className="flex items-center gap-1.5">
+                <div className="flex min-w-0 items-center gap-1.5">
                   <input
                     type="datetime-local"
                     value={remindDraft}
                     onChange={(event) => setRemindDraft(event.target.value)}
                     aria-label={t('noteReminder')}
-                    className={cn(inputClass, 'h-8.5 text-[12.5px]')}
+                    className={cn(inputClass, 'h-8.5 min-w-0 flex-1 px-2 text-[12px]')}
                   />
                   <Button
                     variant="secondary"

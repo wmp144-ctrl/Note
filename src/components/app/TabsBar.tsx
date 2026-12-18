@@ -21,7 +21,7 @@ export function TabsBar() {
 
   return (
     <div
-      className="no-print flex h-12 shrink-0 items-center gap-1.5 overflow-x-auto border-b border-line bg-surface-2/70 px-2 py-1.5 sm:px-3"
+      className="no-print scrollbar-thin flex h-12 shrink-0 items-center gap-1.5 overflow-x-auto border-b border-line bg-surface px-2 py-1.5 sm:px-3"
       role="tablist"
       aria-label={t('appName')}
     >
@@ -61,8 +61,8 @@ export function TabsBar() {
             title={t('tabsReorderHint')}
             data-active={isActive}
             className={cn(
-              'tab-pill group flex h-9 max-w-[220px] min-w-[132px] shrink-0 items-center gap-1 rounded-xl px-1.5',
-              isActive ? 'text-ink' : 'text-muted hover:bg-surface/70 hover:text-ink',
+              'tab-pill group flex h-9 max-w-[220px] min-w-[132px] shrink-0 items-center gap-1 rounded-[0.65rem] px-1.5',
+              isActive ? 'text-ink' : 'text-muted hover:bg-surface-2 hover:text-ink',
               dragId === tab.noteId && 'opacity-50',
             )}
           >
@@ -78,16 +78,16 @@ export function TabsBar() {
               ) : summary?.dailyDate ? (
                 <CalendarDays className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden />
               ) : (
-                <FileText className={cn('h-3.5 w-3.5 shrink-0', isActive && 'text-primary')} aria-hidden />
+                <FileText className={cn('h-3.5 w-3.5 shrink-0', isActive ? 'text-primary' : 'text-muted')} aria-hidden />
               )}
-              <span className="truncate">{title}</span>
+              <span className={cn('truncate', isActive && 'font-semibold')}>{title}</span>
             </button>
             <button
               type="button"
               onClick={() => closeTab(tab.noteId)}
               aria-label={`${t('tabClose')}: ${title}`}
               title={t('tabClose')}
-              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-muted opacity-60 transition hover:bg-surface-2 hover:text-ink hover:opacity-100 group-hover:opacity-100"
+              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-muted opacity-60 transition-colors hover:bg-surface hover:text-ink hover:opacity-100 group-hover:opacity-100"
             >
               <X className="h-3.5 w-3.5" aria-hidden />
             </button>
