@@ -86,7 +86,9 @@ export const userSettings = pgTable(
     locale: text('locale').notNull().default('fa'),
     calendar: text('calendar').notNull().default('jalali'),
     /* Appearance */
-    theme: text('theme').notNull().default('light'),
+    theme: text('theme').notNull().default('system'),
+    accentColor: text('accent_color').notNull().default('teal'),
+    density: text('density').notNull().default('comfortable'),
     fontFamily: text('font_family').notNull().default('vazirmatn'),
     fontSize: integer('font_size').notNull().default(16),
     contentWidth: integer('content_width').notNull().default(768),
@@ -106,7 +108,9 @@ export const userSettings = pgTable(
   (table) => [
     sql`check (${table.locale} in ('fa', 'en'))`,
     sql`check (${table.calendar} in ('jalali', 'gregorian'))`,
-    sql`check (${table.theme} in ('light', 'dark'))`,
+    sql`check (${table.theme} in ('light', 'dark', 'system'))`,
+    sql`check (${table.accentColor} in ('teal', 'indigo', 'rose', 'amber', 'emerald'))`,
+    sql`check (${table.density} in ('comfortable', 'compact'))`,
     sql`check (${table.editorModeDefault} in ('edit', 'source', 'read'))`,
     sql`check (${table.textDirection} in ('auto', 'rtl', 'ltr'))`,
     sql`check (${table.dateFormat} in ('short', 'medium', 'long'))`,

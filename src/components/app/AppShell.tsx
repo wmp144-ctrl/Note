@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import { Minimize2 } from 'lucide-react';
 import { TopBar, type AppDialogKind } from './TopBar';
 import { TreePanel } from './TreePanel';
 import { TabsBar } from './TabsBar';
@@ -42,6 +43,8 @@ export function AppShell({ initialData }: AppShellProps) {
   const mobilePanel = useUiStore((state) => state.mobilePanel);
   const setMobilePanel = useUiStore((state) => state.setMobilePanel);
   const pruneTabs = useUiStore((state) => state.pruneTabs);
+  const focusMode = useUiStore((state) => state.focusMode);
+  const toggleFocusMode = useUiStore((state) => state.toggleFocusMode);
 
   const [dialog, setDialog] = useState<AppDialogKind | null>(null);
   const settings = storedSnapshot?.settings ?? initialData.settings;
@@ -130,20 +133,34 @@ export function AppShell({ initialData }: AppShellProps) {
   return (
     <TooltipProvider>
       <div className="flex h-dvh flex-col overflow-hidden bg-canvas text-ink">
-        <TopBar onOpenDialog={setDialog} />
+        {!focusMode ? <TopBar dialog={dialog} onDialogChange={setDialog} /> : null}
+
+        {focusMode ? (
+          <button
+            type="button"
+            onClick={toggleFocusMode}
+            className="no-print fixed end-3 top-3 z-50 flex h-9 items-center gap-1.5 rounded-xl border border-line bg-surface/90 px-3 text-[12.5px] font-medium text-ink shadow-lg backdrop-blur transition hover:bg-surface"
+          >
+            <Minimize2 className="h-4 w-4" aria-hidden />
+            {t('exitFocusMode')}
+          </button>
+        ) : null}
 
         <div className="relative flex min-h-0 flex-1">
-          <TreePanel />
-          <ResizeHandle side="tree" visible={treeVisible} />
+          {!focusMode ? <TreePanel /> : null}
+          {!focusMode ? <ResizeHandle side="tree" visible={treeVisible} /> : null}
 
           <main className="relative flex min-w-0 flex-1 flex-col bg-surface">
-            <TabsBar />
+            {!focusMode ? <TabsBar /> : null}
             <div className="relative min-h-0 flex-1">
               {showNoteArea ? (
                 tabs.map((tab) => (
                   <div
                     key={tab.noteId}
-                    className={cn('absolute inset-0 min-h-0', tab.noteId === activeNoteId ? 'block' : 'hidden')}
+                    className={cn(
+                      'absolute inset-0 min-h-0',
+                      tab.noteId === activeNoteId ? 'block pane-enter' : 'hidden',
+                    )}
                   >
                     <ErrorBoundary scope="note-pane" resetKey={tab.noteId}>
                       <NotePane noteId={tab.noteId} active={tab.noteId === activeNoteId} />
@@ -151,12 +168,12 @@ export function AppShell({ initialData }: AppShellProps) {
                   </div>
                 ))
               ) : (
-                <Welcome />
+                <Welcome onOpenDialog={setDialog} />
               )}
             </div>
           </main>
 
-          {activeNoteId ? (
+          {activeNoteId && !focusMode ? (
             <>
               <ResizeHandle side="info" visible={infoVisible} />
               <ErrorBoundary scope="info-panel" resetKey={activeNoteId}>

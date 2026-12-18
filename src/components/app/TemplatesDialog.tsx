@@ -161,7 +161,7 @@ export function TemplatesDialog({ open, onOpenChange }: TemplatesDialogProps) {
               ) : templates.length === 0 ? (
                 <div className="px-3 py-6 text-center">
                   <p className="text-xs font-semibold text-ink">{t('templateEmptyTitle')}</p>
-                  <p className="mt-1 text-[11px] leading-5 text-muted">{t('templateEmptyBody')}</p>
+                  <p className="mt-1 text-[12.5px] leading-5 text-muted">{t('templateEmptyBody')}</p>
                 </div>
               ) : (
                 templates.map((template) => (
@@ -177,13 +177,13 @@ export function TemplatesDialog({ open, onOpenChange }: TemplatesDialogProps) {
                     <span className="flex items-center gap-1.5">
                       <span className="min-w-0 flex-1 truncate text-[13px] font-semibold">{template.name}</span>
                       {template.isDailyDefault ? (
-                        <span className="shrink-0 rounded-full bg-primary px-1.5 py-0.5 text-[9px] font-bold text-white">
+                        <span className="shrink-0 rounded-full bg-primary px-1.5 py-0.5 text-[11px] font-bold text-white">
                           {t('templateDailyDefaultBadge')}
                         </span>
                       ) : null}
                     </span>
                     {template.description ? (
-                      <span className="mt-0.5 line-clamp-2 block text-[10px] leading-4 text-muted">{template.description}</span>
+                      <span className="mt-0.5 line-clamp-2 block text-[12px] leading-4 text-muted">{template.description}</span>
                     ) : null}
                   </button>
                 ))
@@ -193,7 +193,7 @@ export function TemplatesDialog({ open, onOpenChange }: TemplatesDialogProps) {
 
           <div className="space-y-3">
             <div className="grid gap-2 sm:grid-cols-2">
-              <label className="block text-[11px] font-medium text-muted">
+              <label className="block text-[12.5px] font-medium text-muted">
                 {t('templateNamePlaceholder')}
                 <input
                   value={draft.name}
@@ -202,7 +202,7 @@ export function TemplatesDialog({ open, onOpenChange }: TemplatesDialogProps) {
                   className={cn(inputClass, 'mt-1 text-sm')}
                 />
               </label>
-              <label className="block text-[11px] font-medium text-muted">
+              <label className="block text-[12.5px] font-medium text-muted">
                 {t('templateDescriptionPlaceholder')}
                 <input
                   value={draft.description}
@@ -212,7 +212,7 @@ export function TemplatesDialog({ open, onOpenChange }: TemplatesDialogProps) {
                 />
               </label>
             </div>
-            <label className="block text-[11px] font-medium text-muted">
+            <label className="block text-[12.5px] font-medium text-muted">
               {t('templateContentLabel')}
               <textarea
                 value={draft.markdown}

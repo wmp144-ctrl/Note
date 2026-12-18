@@ -12,7 +12,7 @@ export function Toaster() {
 
   return (
     <div
-      className="pointer-events-none fixed inset-x-0 bottom-4 z-[200] flex flex-col items-center gap-2 px-4"
+      className="pointer-events-none fixed bottom-4 end-4 z-[200] flex max-w-[min(92vw,24rem)] flex-col items-end gap-2"
       role="region"
       aria-live="polite"
     >
@@ -20,10 +20,10 @@ export function Toaster() {
         <div
           key={item.id}
           className={cn(
-            'pointer-events-auto flex max-w-[min(92vw,28rem)] items-start gap-2.5 rounded-xl border px-3.5 py-2.5 text-[13px] leading-6 shadow-lg',
-            item.tone === 'error' && 'border-red-200 bg-[#fef2f2] text-danger',
-            item.tone === 'success' && 'border-emerald-200 bg-[#effaf5] text-[#065f46]',
-            item.tone === 'info' && 'border-line bg-surface text-ink',
+            'toast-item pointer-events-auto flex max-w-full items-start gap-2.5 rounded-xl border px-3.5 py-2.5 text-[13px] leading-6 shadow-lg',
+            item.tone === 'error' && 'toast-error',
+            item.tone === 'success' && 'toast-success',
+            item.tone === 'info' && 'toast-info',
           )}
         >
           {item.tone === 'error' ? (

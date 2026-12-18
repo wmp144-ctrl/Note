@@ -250,11 +250,11 @@ export function Toolbar({ editor, onOpenDialog }: ToolbarProps) {
           <div className="flex items-center gap-0.5 rounded-lg bg-primary-soft/60 px-0.5">
             <ToolButton label={t('toolbarTableAddRow')} onClick={() => editor.chain().focus().addRowAfter().run()}>
               <Rows3 className="h-4 w-4" aria-hidden />
-              <span className="text-[11px] font-semibold">+</span>
+              <span className="text-[12.5px] font-semibold">+</span>
             </ToolButton>
             <ToolButton label={t('toolbarTableAddCol')} onClick={() => editor.chain().focus().addColumnAfter().run()}>
               <Columns3 className="h-4 w-4" aria-hidden />
-              <span className="text-[11px] font-semibold">+</span>
+              <span className="text-[12.5px] font-semibold">+</span>
             </ToolButton>
             <ToolButton label={t('toolbarTableDelRow')} onClick={() => editor.chain().focus().deleteRow().run()}>
               <Rows3 className="h-4 w-4 opacity-70" aria-hidden />

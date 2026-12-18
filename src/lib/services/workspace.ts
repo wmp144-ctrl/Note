@@ -200,6 +200,8 @@ function sanitizeSettingsPatch(patch: Partial<UserSettingsDTO>) {
   const next: Record<string, unknown> = {};
   const keys: Array<keyof UserSettingsDTO> = [
     'theme',
+    'accentColor',
+    'density',
     'fontFamily',
     'fontSize',
     'contentWidth',

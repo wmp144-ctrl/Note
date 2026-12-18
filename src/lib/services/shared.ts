@@ -131,7 +131,9 @@ export function attachmentDto(row: typeof schema.attachments.$inferSelect): Atta
 export const DEFAULT_SETTINGS: UserSettingsDTO = {
   locale: 'fa',
   calendar: 'jalali',
-  theme: 'light',
+  theme: 'system',
+  accentColor: 'teal',
+  density: 'comfortable',
   fontFamily: 'vazirmatn',
   fontSize: 16,
   contentWidth: 768,
@@ -149,7 +151,15 @@ export function settingsToDto(row: typeof schema.userSettings.$inferSelect): Use
   return {
     locale: row.locale === 'en' ? 'en' : 'fa',
     calendar: row.calendar === 'gregorian' ? 'gregorian' : 'jalali',
-    theme: row.theme === 'dark' ? 'dark' : 'light',
+    theme: row.theme === 'dark' || row.theme === 'system' ? row.theme : 'light',
+    accentColor:
+      row.accentColor === 'indigo' ||
+      row.accentColor === 'rose' ||
+      row.accentColor === 'amber' ||
+      row.accentColor === 'emerald'
+        ? row.accentColor
+        : 'teal',
+    density: row.density === 'compact' ? 'compact' : 'comfortable',
     fontFamily: row.fontFamily === 'inter' || row.fontFamily === 'system' ? row.fontFamily : 'vazirmatn',
     fontSize: clampInt(row.fontSize, 12, 24, DEFAULT_SETTINGS.fontSize),
     contentWidth: clampInt(row.contentWidth, 560, 1200, DEFAULT_SETTINGS.contentWidth),

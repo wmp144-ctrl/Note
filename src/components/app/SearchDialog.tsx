@@ -176,7 +176,7 @@ export function SearchDialog({ open, onOpenChange }: SearchDialogProps) {
         </div>
 
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-          <label className="block text-[11px] font-medium text-muted">
+          <label className="block text-[12.5px] font-medium text-muted">
             {t('searchFolder')}
             <select
               value={params.folderId ?? ''}
@@ -191,7 +191,7 @@ export function SearchDialog({ open, onOpenChange }: SearchDialogProps) {
               ))}
             </select>
           </label>
-          <label className="block text-[11px] font-medium text-muted">
+          <label className="block text-[12.5px] font-medium text-muted">
             {t('searchTag')}
             <select
               value={params.tagId ?? ''}
@@ -206,7 +206,7 @@ export function SearchDialog({ open, onOpenChange }: SearchDialogProps) {
               ))}
             </select>
           </label>
-          <label className="block text-[11px] font-medium text-muted">
+          <label className="block text-[12.5px] font-medium text-muted">
             {t('searchSort')}
             <select
               value={params.sort}
@@ -220,7 +220,7 @@ export function SearchDialog({ open, onOpenChange }: SearchDialogProps) {
             </select>
           </label>
           <div className="flex flex-col justify-end gap-1.5 pb-0.5">
-            <label className="flex cursor-pointer items-center gap-1.5 text-[11px] font-medium text-ink">
+            <label className="flex cursor-pointer items-center gap-1.5 text-[12.5px] font-medium text-ink">
               <input
                 type="checkbox"
                 checked={Boolean(params.favorite)}
@@ -229,7 +229,7 @@ export function SearchDialog({ open, onOpenChange }: SearchDialogProps) {
               />
               {t('searchFavoritesOnly')}
             </label>
-            <label className="flex cursor-pointer items-center gap-1.5 text-[11px] font-medium text-ink">
+            <label className="flex cursor-pointer items-center gap-1.5 text-[12.5px] font-medium text-ink">
               <input
                 type="checkbox"
                 checked={Boolean(params.hasAttachment)}
@@ -239,7 +239,7 @@ export function SearchDialog({ open, onOpenChange }: SearchDialogProps) {
               {t('searchHasAttachment')}
             </label>
             {params.folderId ? (
-              <label className="flex cursor-pointer items-center gap-1.5 text-[11px] font-medium text-ink">
+              <label className="flex cursor-pointer items-center gap-1.5 text-[12.5px] font-medium text-ink">
                 <input
                   type="checkbox"
                   checked={params.includeSubfolders}
@@ -253,7 +253,7 @@ export function SearchDialog({ open, onOpenChange }: SearchDialogProps) {
         </div>
 
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-          <label className="block text-[11px] font-medium text-muted">
+          <label className="block text-[12.5px] font-medium text-muted">
             {t('searchUpdatedFrom')}
             <input
               type="date"
@@ -262,7 +262,7 @@ export function SearchDialog({ open, onOpenChange }: SearchDialogProps) {
               className={cn(inputClass, 'mt-1 h-8.5 text-xs')}
             />
           </label>
-          <label className="block text-[11px] font-medium text-muted">
+          <label className="block text-[12.5px] font-medium text-muted">
             {t('searchUpdatedTo')}
             <input
               type="date"
@@ -292,9 +292,9 @@ export function SearchDialog({ open, onOpenChange }: SearchDialogProps) {
 
         {saved.length > 0 ? (
           <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-line bg-surface-2/40 px-2.5 py-2">
-            <span className="text-[10px] font-semibold uppercase tracking-wide text-muted">{t('searchSaved')}</span>
+            <span className="text-[12px] font-semibold uppercase tracking-wide text-muted">{t('searchSaved')}</span>
             {saved.map((item) => (
-              <span key={item.id} className="flex items-center overflow-hidden rounded-full border border-line bg-surface text-[11px]">
+              <span key={item.id} className="flex items-center overflow-hidden rounded-full border border-line bg-surface text-[12.5px]">
                 <button
                   type="button"
                   onClick={() => {
@@ -338,12 +338,12 @@ export function SearchDialog({ open, onOpenChange }: SearchDialogProps) {
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[13px] font-semibold text-ink">{result.title || t('untitled')}</span>
                       {result.snippet ? (
-                        <span className="mt-0.5 line-clamp-2 block text-[11px] leading-5 text-muted">{result.snippet}</span>
+                        <span className="mt-0.5 line-clamp-2 block text-[12.5px] leading-5 text-muted">{result.snippet}</span>
                       ) : null}
-                      <span className="mt-1 flex flex-wrap items-center gap-1 text-[10px] text-muted">
+                      <span className="mt-1 flex flex-wrap items-center gap-1 text-[12px] text-muted">
                         <span className="truncate">{result.folderPath.join(' / ')}</span>
                         {result.matches?.map((match) => (
-                          <span key={match} className="rounded-full bg-primary-soft px-1.5 py-0.5 text-[9px] font-medium text-primary-strong">
+                          <span key={match} className="rounded-full bg-primary-soft px-1.5 py-0.5 text-[11px] font-medium text-primary-strong">
                             {t(`searchMatch${match.charAt(0).toUpperCase()}${match.slice(1)}` as Parameters<typeof t>[0])}
                           </span>
                         ))}
@@ -355,7 +355,7 @@ export function SearchDialog({ open, onOpenChange }: SearchDialogProps) {
             </ul>
           )}
         </div>
-        <p className="text-end text-[10px] text-muted">
+        <p className="text-end text-[12px] text-muted">
           {loading ? t('loading') : searched ? t('searchResultsCount', { count: results.length }) : ''}
         </p>
       </div>

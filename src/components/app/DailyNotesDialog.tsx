@@ -126,7 +126,7 @@ export function DailyNotesDialog({ open, onOpenChange }: DailyNotesDialogProps) 
       headerIcon={<CalendarDays className="h-4.5 w-4.5" aria-hidden />}
       footer={
         <>
-          <span className="me-auto flex items-center gap-1.5 text-[11px] text-muted">
+          <span className="me-auto flex items-center gap-1.5 text-[12.5px] text-muted">
             <span className="h-2 w-2 rounded-full bg-primary" aria-hidden />
             {t('dailyHasNote')}
           </span>
@@ -203,7 +203,7 @@ export function DailyNotesDialog({ open, onOpenChange }: DailyNotesDialogProps) 
       <div className="mt-4">
         <div className="mb-1 grid grid-cols-7 gap-1.5">
           {month.weekdayLabels.map((label, index) => (
-            <div key={`${label}-${index}`} className="py-1 text-center text-[10px] font-semibold text-muted">
+            <div key={`${label}-${index}`} className="py-1 text-center text-[12px] font-semibold text-muted">
               {label}
             </div>
           ))}

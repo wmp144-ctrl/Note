@@ -5,12 +5,15 @@ import type { Editor } from '@tiptap/react';
 import {
   AlertCircle,
   AlertTriangle,
+  AlignCenter,
   BookOpen,
   CalendarDays,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  Clock3,
   FileCode2,
+  Focus,
   List,
   Loader2,
   PencilLine,
@@ -31,6 +34,7 @@ import { ApiError, apiFetch, errorMessage } from '@/lib/api-client';
 import { formatDateOnly } from '@/lib/calendar';
 import { editorHtmlToMarkdown, markdownToHtml } from '@/lib/markdown/client';
 import {
+  cn,
   folderPathNames,
   readLocalDraft,
   removeLocalDraft,
@@ -50,6 +54,17 @@ import type {
 
 type SaveStatus = 'saved' | 'saving' | 'unsaved' | 'error' | 'conflict';
 
+function countWords(text: string): number {
+  const trimmed = text.replace(/```[\s\S]*?```/g, ' ').trim();
+  if (!trimmed) return 0;
+  return trimmed.split(/\s+/).filter(Boolean).length;
+}
+
+function statsFor(text: string): { words: number; minutes: number } {
+  const words = countWords(text);
+  return { words, minutes: words === 0 ? 0 : Math.max(1, Math.ceil(words / 200)) };
+}
+
 interface SaveOptions {
   force?: boolean;
   keepalive?: boolean;
@@ -67,6 +82,10 @@ export function NotePane({ noteId, active }: NotePaneProps) {
   const folders = snapshot?.folders ?? [];
   const reloadTick = useNoteCacheStore((state) => state.reloadTicks[noteId] ?? 0);
   const openNote = useUiStore((state) => state.openNote);
+  const focusMode = useUiStore((state) => state.focusMode);
+  const toggleFocusMode = useUiStore((state) => state.toggleFocusMode);
+  const typewriterMode = useUiStore((state) => state.typewriterMode);
+  const toggleTypewriter = useUiStore((state) => state.toggleTypewriter);
 
   const settings = useWorkspaceStore((state) => state.snapshot?.settings ?? null);
   const settingsRef = useRef(settings);
@@ -91,6 +110,8 @@ export function NotePane({ noteId, active }: NotePaneProps) {
   const [editorInstance, setEditorInstance] = useState<Editor | null>(null);
   const [tocOpen, setTocOpen] = useState(false);
   const [tocItems, setTocItems] = useState<Array<{ level: number; text: string; pos: number }>>([]);
+  const [stats, setStats] = useState({ words: 0, minutes: 0 });
+  const scrollRef = useRef<HTMLDivElement | null>(null);
 
   const editorRef = useRef<Editor | null>(null);
   const noteRef = useRef<NoteDetailDTO | null>(null);
@@ -148,6 +169,7 @@ export function NotePane({ noteId, active }: NotePaneProps) {
       dirtyRef.current = false;
       sourceMarkdownRef.current = incoming.contentMarkdown;
       setSourceMarkdown(incoming.contentMarkdown);
+      setStats(statsFor(incoming.contentMarkdown));
       sourceEditedRef.current = false;
       const defaultMode: EditorMode = settingsRef.current?.editorModeDefault ?? 'edit';
       modeRef.current = defaultMode;
@@ -538,6 +560,28 @@ export function NotePane({ noteId, active }: NotePaneProps) {
     };
   }, [tocOpen, editorInstance, collectToc]);
 
+  // Typewriter mode keeps the caret near the vertical centre while typing.
+  useEffect(() => {
+    if (!typewriterMode || !active || !editorInstance) return;
+    const onSelection = () => {
+      const container = scrollRef.current;
+      if (!container) return;
+      try {
+        const { from } = editorInstance.state.selection;
+        const coords = editorInstance.view.coordsAtPos(from);
+        const rect = container.getBoundingClientRect();
+        const delta = coords.top - (rect.top + rect.height / 2);
+        if (Math.abs(delta) > 40) container.scrollBy({ top: delta, behavior: 'smooth' });
+      } catch {
+        // Ignore positions while the document is changing.
+      }
+    };
+    editorInstance.on('selectionUpdate', onSelection);
+    return () => {
+      editorInstance.off('selectionUpdate', onSelection);
+    };
+  }, [typewriterMode, active, editorInstance]);
+
   const goToHeading = (pos: number) => {
     const editor = editorRef.current;
     if (!editor) return;
@@ -558,6 +602,7 @@ export function NotePane({ noteId, active }: NotePaneProps) {
   const handleSourceChange = (value: string) => {
     sourceMarkdownRef.current = value;
     setSourceMarkdown(value);
+    setStats(statsFor(value));
     sourceEditedRef.current = true;
     markDirty();
   };
@@ -571,6 +616,7 @@ export function NotePane({ noteId, active }: NotePaneProps) {
         const md = editorHtmlToMarkdown(editor.getHTML());
         sourceMarkdownRef.current = md;
         setSourceMarkdown(md);
+        setStats(statsFor(md));
         sourceEditedRef.current = false;
       }
     } else if (previous === 'source' && editor) {
@@ -732,10 +778,20 @@ export function NotePane({ noteId, active }: NotePaneProps) {
 
   if (loading && !note) {
     return (
-      <div className="flex h-full items-center justify-center" role="status">
-        <div className="flex items-center gap-2 text-sm text-muted">
-          <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-          {t('loading')}
+      <div className="flex h-full flex-col bg-surface p-4 sm:p-7" role="status" aria-label={t('loading')}>
+        <span className="sr-only">{t('loading')}</span>
+        <div className="skeleton h-4 w-48" />
+        <div className="mt-4 skeleton h-9 w-2/3" />
+        <div className="mt-6 flex gap-2">
+          <div className="skeleton h-8 w-24" />
+          <div className="skeleton h-8 w-16" />
+        </div>
+        <div className="mt-8 space-y-3">
+          <div className="skeleton h-4 w-full" />
+          <div className="skeleton h-4 w-11/12" />
+          <div className="skeleton h-4 w-4/5" />
+          <div className="skeleton h-4 w-10/12" />
+          <div className="skeleton h-4 w-2/3" />
         </div>
       </div>
     );
@@ -817,15 +873,15 @@ export function NotePane({ noteId, active }: NotePaneProps) {
   );
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-surface">
+    <div className={cn('note-pane-shell flex h-full min-h-0 flex-col bg-surface', focusMode && 'py-2')}>
       {/* Header */}
-      <div className="shrink-0 border-b border-line px-4 pt-3 sm:px-7">
+      <div className="pane-header shrink-0 border-b border-line px-4 pt-3 sm:px-7">
         {note.coverUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img src={note.coverUrl} alt={t('noteCover')} className="mb-2.5 h-28 w-full rounded-2xl object-cover sm:h-36" />
         ) : null}
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-          <nav className="flex min-w-0 flex-1 items-center gap-1 text-[11px] text-muted" aria-label={t('infoLocation')}>
+          <nav className="flex min-w-0 flex-1 items-center gap-1 text-[12.5px] text-muted" aria-label={t('infoLocation')}>
             {breadcrumb.map((name, index) => (
               <span key={`${name}-${index}`} className="flex min-w-0 items-center gap-1">
                 {index > 0 ? <Chevron className="h-3 w-3 shrink-0 opacity-60" aria-hidden /> : null}
@@ -835,14 +891,20 @@ export function NotePane({ noteId, active }: NotePaneProps) {
               </span>
             ))}
             {note.dailyDate ? (
-              <span className="ms-2 inline-flex items-center gap-1 rounded-full bg-primary-soft px-2 py-0.5 text-[10px] font-medium text-primary-strong">
+              <span className="ms-2 inline-flex items-center gap-1 rounded-full bg-primary-soft px-2 py-0.5 text-[12px] font-medium text-primary-strong">
                 <CalendarDays className="h-3 w-3" aria-hidden />
                 {formatDateOnly(`${note.dailyDate}T12:00:00.000Z`, locale, calendar)}
               </span>
             ) : null}
           </nav>
 
-          <div className="flex items-center gap-2 text-[11px] font-medium">
+          <div className="flex items-center gap-2 text-[12.5px] font-medium">
+            {stats.words > 0 && mode !== 'source' ? (
+              <span className="hidden items-center gap-1 text-muted md:flex" dir="auto">
+                <Clock3 className="h-3.5 w-3.5" aria-hidden />
+                {t('wordsCount', { count: stats.words })} · {t('readingTime', { count: stats.minutes })}
+              </span>
+            ) : null}
             <span className={`flex items-center gap-1.5 ${currentStatus.className}`} aria-live="polite">
               {currentStatus.icon}
               {currentStatus.label}
@@ -892,6 +954,32 @@ export function NotePane({ noteId, active }: NotePaneProps) {
           </div>
 
           <div className="ms-auto flex items-center gap-1">
+            <Tip label={typewriterMode ? `${t('typewriterMode')} ✓` : t('typewriterMode')}>
+              <button
+                type="button"
+                onClick={toggleTypewriter}
+                aria-label={t('typewriterMode')}
+                aria-pressed={typewriterMode}
+                className={`flex h-8 w-8 items-center justify-center rounded-lg transition ${
+                  typewriterMode ? 'bg-primary-soft text-primary-strong' : 'text-muted hover:bg-surface-2 hover:text-ink'
+                }`}
+              >
+                <AlignCenter className="h-4 w-4" aria-hidden />
+              </button>
+            </Tip>
+            <Tip label={focusMode ? t('exitFocusMode') : t('focusMode')}>
+              <button
+                type="button"
+                onClick={toggleFocusMode}
+                aria-label={focusMode ? t('exitFocusMode') : t('focusMode')}
+                aria-pressed={focusMode}
+                className={`flex h-8 w-8 items-center justify-center rounded-lg transition ${
+                  focusMode ? 'bg-primary-soft text-primary-strong' : 'text-muted hover:bg-surface-2 hover:text-ink'
+                }`}
+              >
+                <Focus className="h-4 w-4" aria-hidden />
+              </button>
+            </Tip>
             <Tip label={t('tocToggle')}>
               <button
                 type="button"
@@ -939,9 +1027,9 @@ export function NotePane({ noteId, active }: NotePaneProps) {
 
         {tocOpen ? (
           <div className="mb-2.5 rounded-2xl border border-line bg-surface-2/50 p-2">
-            <p className="px-1.5 pb-1 text-[10px] font-bold uppercase tracking-wide text-muted">{t('tocTitle')}</p>
+            <p className="px-1.5 pb-1 text-[12px] font-bold uppercase tracking-wide text-muted">{t('tocTitle')}</p>
             {tocItems.length === 0 ? (
-              <p className="px-1.5 py-1.5 text-[11px] text-muted">{t('tocEmpty')}</p>
+              <p className="px-1.5 py-1.5 text-[12.5px] text-muted">{t('tocEmpty')}</p>
             ) : (
               <div className="scrollbar-thin max-h-40 space-y-0.5 overflow-y-auto">
                 {tocItems.map((item) => (
@@ -962,10 +1050,10 @@ export function NotePane({ noteId, active }: NotePaneProps) {
 
         {/* Banners */}
         {draftBanner ? (
-          <div className="mb-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-6 text-amber-900">
+          <div className="banner-warning mb-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl px-3 py-2 text-xs leading-6">
             <div className="min-w-0 flex-1">
               <p className="font-semibold">{t('draftRecoveredTitle')}</p>
-              <p className="text-amber-800/90">{t('draftRecoveredBody')}</p>
+              <p className="banner-body opacity-90">{t('draftRecoveredBody')}</p>
             </div>
             <div className="flex items-center gap-1.5">
               <Button variant="primary" size="sm" onClick={() => void saveNowRef.current('manual')} loading={status === 'saving'}>
@@ -979,12 +1067,12 @@ export function NotePane({ noteId, active }: NotePaneProps) {
         ) : null}
 
         {status === 'conflict' ? (
-          <div className="mb-2.5 rounded-xl border border-red-200 bg-danger-soft px-3.5 py-3 text-xs leading-6 text-danger">
+          <div className="banner-danger mb-2.5 rounded-xl px-3.5 py-3 text-xs leading-6">
             <div className="flex items-start gap-2">
               <AlertTriangle className="mt-1 h-4 w-4 shrink-0" aria-hidden />
               <div className="min-w-0 flex-1">
                 <p className="font-semibold">{t('conflictTitle')}</p>
-                <p className="mt-0.5 text-red-800/90">{t('conflictBody')}</p>
+                <p className="banner-body mt-0.5 opacity-90">{t('conflictBody')}</p>
                 <div className="mt-2 flex flex-wrap gap-2">
                   <Button variant="secondary" size="sm" onClick={handleUseServer}>
                     <RotateCcw className="h-3.5 w-3.5" aria-hidden />
@@ -1000,7 +1088,7 @@ export function NotePane({ noteId, active }: NotePaneProps) {
         ) : null}
 
         {status === 'error' ? (
-          <div className="mb-2.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-xl border border-red-200 bg-danger-soft px-3.5 py-2.5 text-xs leading-6 text-danger">
+          <div className="banner-danger mb-2.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-xl px-3.5 py-2.5 text-xs leading-6">
             <AlertCircle className="h-4 w-4 shrink-0" aria-hidden />
             <span className="min-w-0 flex-1">{saveError ?? t('saveErrorToast')}</span>
             <Button variant="secondary" size="sm" onClick={() => void saveNowRef.current('manual')}>
@@ -1017,14 +1105,14 @@ export function NotePane({ noteId, active }: NotePaneProps) {
         ) : null}
 
         {mode === 'source' ? (
-          <p className="mb-3 rounded-xl border border-line bg-surface-2 px-3.5 py-2 text-[11px] leading-6 text-muted">
+          <p className="mb-3 rounded-xl border border-line bg-surface-2 px-3.5 py-2 text-[12.5px] leading-6 text-muted">
             {t('sourceHint')}
           </p>
         ) : null}
       </div>
 
       {/* Editor body */}
-      <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto px-4 pb-12 pt-5 sm:px-8">
+      <div ref={scrollRef} className="scrollbar-thin min-h-0 flex-1 overflow-y-auto px-4 pb-12 pt-5 sm:px-8">
         <div className="mx-auto w-full" style={{ maxWidth: 'var(--content-max-width, 768px)' }}>
           <div
             className={mode === 'source' ? 'hidden' : undefined}
@@ -1038,6 +1126,7 @@ export function NotePane({ noteId, active }: NotePaneProps) {
               onEditor={handleEditor}
               onDirty={markDirty}
               onInternalLinkClick={handleInternalLinkClick}
+              onStats={setStats}
             />
           </div>
           {mode === 'source' ? (

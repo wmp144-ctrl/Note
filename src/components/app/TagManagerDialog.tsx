@@ -229,7 +229,7 @@ export function TagManagerDialog({ open, onOpenChange }: TagManagerDialogProps) 
                       aria-hidden
                     />
                     <span className="min-w-0 flex-1 truncate text-sm font-medium text-ink">{tag.name}</span>
-                    <span className="shrink-0 rounded-full bg-surface-2 px-2 py-0.5 text-[10px] text-muted">
+                    <span className="shrink-0 rounded-full bg-surface-2 px-2 py-0.5 text-[12px] text-muted">
                       {t('tagsCountLabel', { count: tag.noteCount ?? 0 })}
                     </span>
                     <button

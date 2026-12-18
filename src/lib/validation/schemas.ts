@@ -151,7 +151,9 @@ export const updateSettingsSchema = z
   .object({
     locale: z.enum(['fa', 'en']).optional(),
     calendar: z.enum(['jalali', 'gregorian']).optional(),
-    theme: z.enum(['light', 'dark']).optional(),
+    theme: z.enum(['light', 'dark', 'system']).optional(),
+    accentColor: z.enum(['teal', 'indigo', 'rose', 'amber', 'emerald']).optional(),
+    density: z.enum(['comfortable', 'compact']).optional(),
     fontFamily: z.enum(['vazirmatn', 'inter', 'system']).optional(),
     fontSize: z.number().int().min(12).max(24).optional(),
     contentWidth: z.number().int().min(560).max(1200).optional(),

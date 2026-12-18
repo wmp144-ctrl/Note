@@ -6,6 +6,24 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
+/** Runs a UI state change inside the View Transitions API when the browser supports it. */
+export function withViewTransition(action: () => void): void {
+  if (typeof document === 'undefined') {
+    action();
+    return;
+  }
+  const doc = document as Document & { startViewTransition?: (callback: () => void) => unknown };
+  if (typeof doc.startViewTransition === 'function') {
+    try {
+      doc.startViewTransition(action);
+      return;
+    } catch {
+      // fall back to a normal update
+    }
+  }
+  action();
+}
+
 export interface FolderTreeNode extends FolderDTO {
   children: FolderTreeNode[];
 }

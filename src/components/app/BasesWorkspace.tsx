@@ -680,17 +680,17 @@ export function BasesWorkspace({ open, onOpenChange }: BasesWorkspaceProps) {
 
   const saveBadge =
     saveState === 'saving' ? (
-      <span className="flex items-center gap-1 text-[11px] text-muted">
+      <span className="flex items-center gap-1 text-[12.5px] text-muted">
         <Loader2 className="h-3 w-3 animate-spin" aria-hidden />
         {t('baseSaving')}
       </span>
     ) : saveState === 'saved' ? (
-      <span className="flex items-center gap-1 text-[11px] text-emerald-600">
+      <span className="flex items-center gap-1 text-[12.5px] text-emerald-600">
         <Check className="h-3 w-3" aria-hidden />
         {t('baseSaved')}
       </span>
     ) : saveState === 'error' ? (
-      <span className="text-[11px] text-danger">{t('saveErrorToast')}</span>
+      <span className="text-[12.5px] text-danger">{t('saveErrorToast')}</span>
     ) : null;
 
   return (
@@ -711,7 +711,7 @@ export function BasesWorkspace({ open, onOpenChange }: BasesWorkspaceProps) {
           </Button>
           <div className="scrollbar-thin min-h-0 flex-1 space-y-1 overflow-y-auto">
             {listLoading && bases.length === 0 ? (
-              <p className="px-2 py-3 text-[11px] text-muted">{t('baseLoading')}</p>
+              <p className="px-2 py-3 text-[12.5px] text-muted">{t('baseLoading')}</p>
             ) : null}
             {bases.map((item) => (
               <button
@@ -730,7 +730,7 @@ export function BasesWorkspace({ open, onOpenChange }: BasesWorkspaceProps) {
             ))}
           </div>
           {bases.length > 0 ? (
-            <div className="mt-2 rounded-lg bg-surface-2/70 px-2 py-1.5 text-[10px] text-muted sm:hidden">
+            <div className="mt-2 rounded-lg bg-surface-2/70 px-2 py-1.5 text-[12px] text-muted sm:hidden">
               <select
                 className={selectClass}
                 value={selectedId ?? ''}
@@ -843,7 +843,7 @@ export function BasesWorkspace({ open, onOpenChange }: BasesWorkspaceProps) {
                   <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden />
                   {t('baseColumns')} · {t('baseFilters')} · {t('baseSorts')}
                 </button>
-                <span className="ms-auto rounded-full bg-surface-2 px-2 py-0.5 text-[11px] text-muted">
+                <span className="ms-auto rounded-full bg-surface-2 px-2 py-0.5 text-[12.5px] text-muted">
                   {t('baseRowsCount', { count: rows.length })}
                 </span>
               </div>
@@ -854,7 +854,7 @@ export function BasesWorkspace({ open, onOpenChange }: BasesWorkspaceProps) {
                   <>
                     <select
                       aria-label={t('baseSavedViews')}
-                      className="h-8 max-w-[180px] rounded-lg border border-line bg-surface px-2 text-[11px] text-ink outline-none focus:border-primary"
+                      className="h-8 max-w-[180px] rounded-lg border border-line bg-surface px-2 text-[12.5px] text-ink outline-none focus:border-primary"
                       value={config.activeViewId ?? ''}
                       onChange={(event) => {
                         const id = event.target.value;
@@ -897,7 +897,7 @@ export function BasesWorkspace({ open, onOpenChange }: BasesWorkspaceProps) {
                   onChange={(event) => setViewName(event.target.value)}
                   placeholder={t('baseSavedViewName')}
                   aria-label={t('baseSavedViewName')}
-                  className="h-8 w-36 rounded-lg border border-line bg-surface px-2 text-[11px] text-ink outline-none focus:border-primary"
+                  className="h-8 w-36 rounded-lg border border-line bg-surface px-2 text-[12.5px] text-ink outline-none focus:border-primary"
                 />
                 <Button
                   variant="soft"
@@ -949,7 +949,7 @@ export function BasesWorkspace({ open, onOpenChange }: BasesWorkspaceProps) {
                   {/* Scope */}
                   <div className="flex flex-wrap items-end gap-2">
                     <div className="min-w-[160px]">
-                      <label className="mb-1 block text-[11px] font-semibold text-muted" htmlFor="base-scope-folder">
+                      <label className="mb-1 block text-[12.5px] font-semibold text-muted" htmlFor="base-scope-folder">
                         {t('baseScope')}
                       </label>
                       <select
@@ -989,7 +989,7 @@ export function BasesWorkspace({ open, onOpenChange }: BasesWorkspaceProps) {
                   {/* Group by */}
                   <div className="flex flex-wrap items-end gap-2">
                     <div className="min-w-[170px]">
-                      <label className="mb-1 block text-[11px] font-semibold text-muted" htmlFor="base-group-by">
+                      <label className="mb-1 block text-[12.5px] font-semibold text-muted" htmlFor="base-group-by">
                         {t('baseGroupBy')}
                       </label>
                       <select
@@ -1009,14 +1009,14 @@ export function BasesWorkspace({ open, onOpenChange }: BasesWorkspaceProps) {
                       </select>
                     </div>
                     <div className="min-w-[220px] flex-1">
-                      <span className="mb-1 block text-[11px] font-semibold text-muted">{t('baseSummaries')}</span>
+                      <span className="mb-1 block text-[12.5px] font-semibold text-muted">{t('baseSummaries')}</span>
                       <div className="flex flex-wrap gap-1.5">
                         {visibleColumns.map((key) => (
-                          <label key={key} className="flex items-center gap-1 rounded-lg border border-line bg-surface px-1.5 py-1 text-[10px] text-muted">
+                          <label key={key} className="flex items-center gap-1 rounded-lg border border-line bg-surface px-1.5 py-1 text-[12px] text-muted">
                             <span className="max-w-[90px] truncate">{columnLabel(key, definitions, t)}</span>
                             <select
                               aria-label={`${t('baseSummaries')} ${columnLabel(key, definitions, t)}`}
-                              className="bg-transparent text-[10px] text-ink outline-none"
+                              className="bg-transparent text-[12px] text-ink outline-none"
                               value={config.summaries[key] ?? ''}
                               onChange={(event) => {
                                 const value = event.target.value;
@@ -1045,13 +1045,13 @@ export function BasesWorkspace({ open, onOpenChange }: BasesWorkspaceProps) {
                   {/* Filters */}
                   <div>
                     <div className="mb-1.5 flex flex-wrap items-center gap-2">
-                      <span className="flex items-center gap-1 text-[11px] font-semibold text-muted">
+                      <span className="flex items-center gap-1 text-[12.5px] font-semibold text-muted">
                         <Filter className="h-3.5 w-3.5" aria-hidden />
                         {t('baseFilters')}
                       </span>
                       {config.filters.length > 1 ? (
                         <select
-                          className="rounded-md border border-line bg-surface px-1.5 py-0.5 text-[11px] text-ink"
+                          className="rounded-md border border-line bg-surface px-1.5 py-0.5 text-[12.5px] text-ink"
                           aria-label={t('baseFilters')}
                           value={config.filterMode}
                           onChange={(event) =>
@@ -1067,7 +1067,7 @@ export function BasesWorkspace({ open, onOpenChange }: BasesWorkspaceProps) {
                       ) : null}
                       <button
                         type="button"
-                        className="flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium text-primary hover:bg-primary-soft"
+                        className="flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[12.5px] font-medium text-primary hover:bg-primary-soft"
                         onClick={() =>
                           applyConfig((previous) => ({
                             ...previous,
@@ -1083,7 +1083,7 @@ export function BasesWorkspace({ open, onOpenChange }: BasesWorkspaceProps) {
                       </button>
                     </div>
                     {config.filters.length === 0 ? (
-                      <p className="text-[11px] text-muted">{t('baseNoValues')}</p>
+                      <p className="text-[12.5px] text-muted">{t('baseNoValues')}</p>
                     ) : (
                       <div className="space-y-1.5">
                         {config.filters.map((filter, index) => {
@@ -1217,13 +1217,13 @@ export function BasesWorkspace({ open, onOpenChange }: BasesWorkspaceProps) {
                   {/* Sorts */}
                   <div>
                     <div className="mb-1.5 flex items-center gap-2">
-                      <span className="flex items-center gap-1 text-[11px] font-semibold text-muted">
+                      <span className="flex items-center gap-1 text-[12.5px] font-semibold text-muted">
                         <ArrowUp className="h-3.5 w-3.5" aria-hidden />
                         {t('baseSorts')}
                       </span>
                       <button
                         type="button"
-                        className="flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium text-primary hover:bg-primary-soft disabled:opacity-40"
+                        className="flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[12.5px] font-medium text-primary hover:bg-primary-soft disabled:opacity-40"
                         disabled={config.sorts.length >= 5}
                         onClick={() =>
                           applyConfig((previous) => ({
@@ -1237,7 +1237,7 @@ export function BasesWorkspace({ open, onOpenChange }: BasesWorkspaceProps) {
                       </button>
                     </div>
                     {config.sorts.length === 0 ? (
-                      <p className="text-[11px] text-muted">{t('baseNoValues')}</p>
+                      <p className="text-[12.5px] text-muted">{t('baseNoValues')}</p>
                     ) : (
                       <div className="space-y-1.5">
                         {config.sorts.map((sort, index) => (
@@ -1333,7 +1333,7 @@ export function BasesWorkspace({ open, onOpenChange }: BasesWorkspaceProps) {
                   {/* Columns */}
                   {config.view !== 'calendar' ? (
                     <div>
-                      <p className="mb-1.5 flex items-center gap-1 text-[11px] font-semibold text-muted">
+                      <p className="mb-1.5 flex items-center gap-1 text-[12.5px] font-semibold text-muted">
                         <Columns3 className="h-3.5 w-3.5" aria-hidden />
                         {t('baseColumns')}
                         <span className="font-normal text-muted/80"> — {t('baseColumnsHint')}</span>
@@ -1346,7 +1346,7 @@ export function BasesWorkspace({ open, onOpenChange }: BasesWorkspaceProps) {
                           return (
                             <span
                               key={key}
-                              className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] ${
+                              className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[12.5px] ${
                                 included
                                   ? 'border-primary/30 bg-primary-soft text-primary-strong'
                                   : 'border-line bg-surface text-muted'
@@ -1415,7 +1415,7 @@ export function BasesWorkspace({ open, onOpenChange }: BasesWorkspaceProps) {
                   ) : (
                     <div className="flex flex-wrap items-end gap-2">
                       <div className="min-w-[180px]">
-                        <label className="mb-1 block text-[11px] font-semibold text-muted" htmlFor="base-calendar-key">
+                        <label className="mb-1 block text-[12.5px] font-semibold text-muted" htmlFor="base-calendar-key">
                           {t('baseViewCalendar')}
                         </label>
                         <select
@@ -1462,7 +1462,7 @@ export function BasesWorkspace({ open, onOpenChange }: BasesWorkspaceProps) {
                             return (
                               <th
                                 key={key}
-                                className="relative border-b border-s border-line px-2 py-1.5 text-start text-[11px] font-semibold text-ink"
+                                className="relative border-b border-s border-line px-2 py-1.5 text-start text-[12.5px] font-semibold text-ink"
                                 scope="col"
                               >
                                 <button
@@ -1497,7 +1497,7 @@ export function BasesWorkspace({ open, onOpenChange }: BasesWorkspaceProps) {
                           <Fragment key={group.key || '__all__'}>
                             {groupBy !== 'none' ? (
                               <tr className="border-b border-line bg-surface-2/60">
-                                <td colSpan={visibleColumns.length} className="px-2 py-1.5 text-[11px] font-bold text-primary-strong">
+                                <td colSpan={visibleColumns.length} className="px-2 py-1.5 text-[12.5px] font-bold text-primary-strong">
                                   {group.key} <span className="font-normal text-muted">· {group.rows.length}</span>
                                 </td>
                               </tr>
@@ -1518,10 +1518,10 @@ export function BasesWorkspace({ open, onOpenChange }: BasesWorkspaceProps) {
                         <tfoot className="sticky bottom-0 bg-surface-2">
                           <tr>
                             {visibleColumns.map((key) => (
-                              <td key={key} className="border-t border-s border-line px-2 py-1.5 text-[11px] font-semibold text-ink first:border-s-0">
+                              <td key={key} className="border-t border-s border-line px-2 py-1.5 text-[12.5px] font-semibold text-ink first:border-s-0">
                                 {config.summaries[key] ? (
                                   <span className="block truncate">
-                                    <span className="me-1 text-[10px] font-normal text-muted">{t(`baseSummary${config.summaries[key][0].toUpperCase()}${config.summaries[key].slice(1)}` as never)}</span>
+                                    <span className="me-1 text-[12px] font-normal text-muted">{t(`baseSummary${config.summaries[key][0].toUpperCase()}${config.summaries[key].slice(1)}` as never)}</span>
                                     {summarize(key)}
                                   </span>
                                 ) : null}
@@ -1552,7 +1552,7 @@ export function BasesWorkspace({ open, onOpenChange }: BasesWorkspaceProps) {
                             {visibleColumns
                               .filter((key) => key !== 'title')
                               .map((key) => (
-                                <div key={key} className="flex items-start gap-2 text-[11px]">
+                                <div key={key} className="flex items-start gap-2 text-[12.5px]">
                                   <dt className="w-20 shrink-0 truncate text-muted">{columnLabel(key, definitions, t)}</dt>
                                   <dd className="min-w-0 flex-1 break-words text-ink/90">
                                     {formatValueForKey(row, key, definitions, locale, calendar, t)}
@@ -1579,8 +1579,8 @@ export function BasesWorkspace({ open, onOpenChange }: BasesWorkspaceProps) {
                             <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-ink">
                               {row.title || t('untitled')}
                             </span>
-                            <span className="max-w-[40%] truncate text-[11px] text-muted">{row.folderPath.join(' / ')}</span>
-                            <span className="text-[11px] text-muted">{formatDateOnly(row.updatedAt, locale, calendar)}</span>
+                            <span className="max-w-[40%] truncate text-[12.5px] text-muted">{row.folderPath.join(' / ')}</span>
+                            <span className="text-[12.5px] text-muted">{formatDateOnly(row.updatedAt, locale, calendar)}</span>
                           </button>
                         </li>
                       ))}
@@ -1608,11 +1608,11 @@ export function BasesWorkspace({ open, onOpenChange }: BasesWorkspaceProps) {
                           </div>
                           <div className="p-2.5">
                             <p className="truncate text-[13px] font-bold text-ink group-hover:text-primary-strong">{row.title || t('untitled')}</p>
-                            <p className="mt-0.5 truncate text-[11px] text-muted">{row.folderPath.join(' / ')}</p>
+                            <p className="mt-0.5 truncate text-[12.5px] text-muted">{row.folderPath.join(' / ')}</p>
                             {row.tags.length > 0 ? (
                               <div className="mt-1.5 flex flex-wrap gap-1">
                                 {row.tags.slice(0, 3).map((tag) => (
-                                  <span key={tag.id} className="rounded-full px-1.5 py-0.5 text-[10px] font-medium" style={{ backgroundColor: `${tag.color}22`, color: tag.color }}>
+                                  <span key={tag.id} className="rounded-full px-1.5 py-0.5 text-[12px] font-medium" style={{ backgroundColor: `${tag.color}22`, color: tag.color }}>
                                     {tag.name}
                                   </span>
                                 ))}
@@ -1632,7 +1632,7 @@ export function BasesWorkspace({ open, onOpenChange }: BasesWorkspaceProps) {
                         <div key={group.key || '__all__'} className="flex w-64 shrink-0 flex-col rounded-xl bg-surface-2/50 p-2">
                           <div className="mb-2 flex items-center justify-between px-1">
                             <span className="truncate text-[12px] font-bold text-ink">{group.key || t('baseGroupNone')}</span>
-                            <span className="rounded-full bg-surface px-1.5 py-0.5 text-[10px] text-muted">{group.rows.length}</span>
+                            <span className="rounded-full bg-surface px-1.5 py-0.5 text-[12px] text-muted">{group.rows.length}</span>
                           </div>
                           <div className="space-y-2">
                             {group.rows.map((row) => (
@@ -1643,11 +1643,11 @@ export function BasesWorkspace({ open, onOpenChange }: BasesWorkspaceProps) {
                                 className="block w-full rounded-lg border border-line bg-surface p-2.5 text-start shadow-sm transition hover:border-primary/40 hover:shadow"
                               >
                                 <p className="line-clamp-2 text-[12px] font-semibold leading-5 text-ink">{row.title || t('untitled')}</p>
-                                <p className="mt-1 truncate text-[10px] text-muted">{row.folderPath.join(' / ')}</p>
+                                <p className="mt-1 truncate text-[12px] text-muted">{row.folderPath.join(' / ')}</p>
                                 {row.tags.length > 0 ? (
                                   <div className="mt-1.5 flex flex-wrap gap-1">
                                     {row.tags.slice(0, 2).map((tag) => (
-                                      <span key={tag.id} className="rounded-full px-1.5 py-0.5 text-[10px] font-medium" style={{ backgroundColor: `${tag.color}22`, color: tag.color }}>
+                                      <span key={tag.id} className="rounded-full px-1.5 py-0.5 text-[12px] font-medium" style={{ backgroundColor: `${tag.color}22`, color: tag.color }}>
                                         {tag.name}
                                       </span>
                                     ))}
@@ -1686,7 +1686,7 @@ export function BasesWorkspace({ open, onOpenChange }: BasesWorkspaceProps) {
                     </div>
                     <div className="grid grid-cols-7 gap-1">
                       {calendarCells.month.weekdayLabels.map((label, index) => (
-                        <div key={`${label}-${index}`} className="px-1 py-1 text-center text-[10px] font-semibold text-muted">
+                        <div key={`${label}-${index}`} className="px-1 py-1 text-center text-[12px] font-semibold text-muted">
                           {label}
                         </div>
                       ))}
@@ -1700,7 +1700,7 @@ export function BasesWorkspace({ open, onOpenChange }: BasesWorkspaceProps) {
                             } ${cell.isToday ? 'border-primary/50 ring-1 ring-primary/25' : ''}`}
                           >
                             <div
-                              className={`mb-0.5 text-[10px] font-semibold ${
+                              className={`mb-0.5 text-[12px] font-semibold ${
                                 cell.inMonth ? 'text-ink/80' : 'text-muted/50'
                               }`}
                               dir="ltr"
@@ -1714,13 +1714,13 @@ export function BasesWorkspace({ open, onOpenChange }: BasesWorkspaceProps) {
                                   type="button"
                                   onClick={() => openNote(row.id)}
                                   title={row.title}
-                                  className="block w-full truncate rounded bg-primary-soft px-1 py-0.5 text-start text-[10px] font-medium text-primary-strong hover:bg-primary/20"
+                                  className="block w-full truncate rounded bg-primary-soft px-1 py-0.5 text-start text-[12px] font-medium text-primary-strong hover:bg-primary/20"
                                 >
                                   {row.title || t('untitled')}
                                 </button>
                               ))}
                               {dayRows.length > 3 ? (
-                                <span className="block px-1 text-[10px] text-muted">+{dayRows.length - 3}</span>
+                                <span className="block px-1 text-[12px] text-muted">+{dayRows.length - 3}</span>
                               ) : null}
                             </div>
                           </div>
@@ -1731,7 +1731,7 @@ export function BasesWorkspace({ open, onOpenChange }: BasesWorkspaceProps) {
                 ) : null}
               </div>
 
-              <p className="mt-1.5 shrink-0 text-[10px] text-muted">{t('baseEditHint')}</p>
+              <p className="mt-1.5 shrink-0 text-[12px] text-muted">{t('baseEditHint')}</p>
             </>
           )}
         </div>
@@ -1831,7 +1831,7 @@ function TagsCell({
       {row.tags.map((tag) => (
         <span
           key={tag.id}
-          className="inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[10px] font-medium"
+          className="inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[12px] font-medium"
           style={{ backgroundColor: `${tag.color}22`, color: tag.color }}
         >
           {tag.name}
@@ -1854,7 +1854,7 @@ function TagsCell({
           onChange={(event) => {
             if (event.target.value) void save([...row.tags.map((item) => item.id), event.target.value]);
           }}
-          className="max-w-[72px] rounded-full border border-dashed border-line bg-transparent px-1 py-0.5 text-[10px] text-muted outline-none hover:border-primary focus:border-primary"
+          className="max-w-[72px] rounded-full border border-dashed border-line bg-transparent px-1 py-0.5 text-[12px] text-muted outline-none hover:border-primary focus:border-primary"
         >
           <option value="">+</option>
           {available.map((tag) => (
@@ -1970,7 +1970,7 @@ function PropertyCell({
     return (
       <div className="flex flex-wrap items-center gap-1 px-0.5">
         {values.map((value) => (
-          <span key={value} className="inline-flex items-center gap-0.5 rounded-full bg-surface-2 px-1.5 py-0.5 text-[10px] text-ink">
+          <span key={value} className="inline-flex items-center gap-0.5 rounded-full bg-surface-2 px-1.5 py-0.5 text-[12px] text-ink">
             {value}
             <button
               type="button"
@@ -1991,7 +1991,7 @@ function PropertyCell({
             onChange={(event) => {
               if (event.target.value) void save([...values, event.target.value]);
             }}
-            className="max-w-[72px] rounded-full border border-dashed border-line bg-transparent px-1 py-0.5 text-[10px] text-muted outline-none hover:border-primary focus:border-primary"
+            className="max-w-[72px] rounded-full border border-dashed border-line bg-transparent px-1 py-0.5 text-[12px] text-muted outline-none hover:border-primary focus:border-primary"
           >
             <option value="">+</option>
             {remaining.map((option) => (
@@ -2023,7 +2023,7 @@ function PropertyCell({
           className={inputClass}
         />
         {stored ? (
-          <span className="hidden shrink-0 text-[10px] text-muted lg:inline">
+          <span className="hidden shrink-0 text-[12px] text-muted lg:inline">
             {formatStoredDate(stored, locale, calendar)}
           </span>
         ) : null}

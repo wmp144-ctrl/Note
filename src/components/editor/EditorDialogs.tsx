@@ -277,7 +277,7 @@ export function InternalLinkDialog({ open, onOpenChange, editor, currentNoteId }
             </span>
             <span className="min-w-0 flex-1">
               <span className="block truncate text-sm font-medium text-ink">{item.title || t('untitled')}</span>
-              <span className="mt-0.5 flex items-center gap-1 truncate text-[11px] text-muted">
+              <span className="mt-0.5 flex items-center gap-1 truncate text-[12.5px] text-muted">
                 <FolderOpen className="h-3 w-3 shrink-0" aria-hidden />
                 {item.folderPath.join(' / ')}
               </span>
@@ -437,7 +437,7 @@ export function ImageDialog({ open, onOpenChange, editor, noteId, onAttachmentAd
             >
               <ImagePlus className="h-6 w-6 text-primary" aria-hidden />
               <span className="text-sm font-medium text-ink">{t('imageChooseFile')}</span>
-              <span className="text-[11px] text-muted">{file ? t('imageSelectedFile', { name: file.name }) : 'PNG, JPG, GIF, WebP, SVG'}</span>
+              <span className="text-[12.5px] text-muted">{file ? t('imageSelectedFile', { name: file.name }) : 'PNG, JPG, GIF, WebP, SVG'}</span>
             </label>
           </div>
         ) : (

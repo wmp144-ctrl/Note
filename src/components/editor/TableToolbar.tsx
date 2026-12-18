@@ -56,7 +56,7 @@ function Btn({
         aria-pressed={active ? true : undefined}
         disabled={disabled}
         onClick={onClick}
-        className={`flex h-7 min-w-7 items-center justify-center rounded-md px-1.5 text-[11px] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20 disabled:opacity-35 ${
+        className={`flex h-7 min-w-7 items-center justify-center rounded-md px-1.5 text-[12.5px] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20 disabled:opacity-35 ${
           active ? 'bg-primary-soft text-primary-strong' : 'text-ink/80 hover:bg-surface hover:text-ink'
         }`}
       >
@@ -82,7 +82,7 @@ export function TableToolbar({ editor }: TableToolbarProps) {
       role="toolbar"
       aria-label={t('tableTools')}
     >
-      <span className="flex items-center gap-1 text-[10px] font-bold text-primary-strong">
+      <span className="flex items-center gap-1 text-[12px] font-bold text-primary-strong">
         <TableProperties className="h-3.5 w-3.5" aria-hidden />
         {t('tableTools')}
       </span>
@@ -128,7 +128,7 @@ export function TableToolbar({ editor }: TableToolbarProps) {
           active={editor.isActive('tableHeader')}
           onClick={() => editor.chain().focus().toggleHeaderRow().run()}
         >
-          <span className="text-[10px] font-bold">H</span>
+          <span className="text-[12px] font-bold">H</span>
         </Btn>
       </span>
 
@@ -140,7 +140,7 @@ export function TableToolbar({ editor }: TableToolbarProps) {
           <span className="text-[12px] font-bold leading-none">↕+</span>
         </Btn>
         <Btn label={t('tableRowHeightReset')} onClick={() => resetRowHeight(editor)}>
-          <span className="text-[9px] font-semibold leading-none">auto</span>
+          <span className="text-[11px] font-semibold leading-none">auto</span>
         </Btn>
       </span>
 
@@ -176,7 +176,7 @@ export function TableToolbar({ editor }: TableToolbarProps) {
             style={{ backgroundColor: option.value ?? 'transparent' }}
           >
             {option.value === null ? (
-              <span className="absolute inset-0 flex items-center justify-center text-[9px] text-muted">/</span>
+              <span className="absolute inset-0 flex items-center justify-center text-[11px] text-muted">/</span>
             ) : null}
           </button>
         ))}
@@ -196,7 +196,7 @@ export function TableToolbar({ editor }: TableToolbarProps) {
             title={option.label}
             aria-pressed={color === option.value}
             onClick={() => editor.chain().focus().setCellAttribute('textColor', option.value).run()}
-            className={`flex h-4.5 w-4.5 items-center justify-center rounded-md border text-[11px] font-extrabold leading-none transition ${
+            className={`flex h-4.5 w-4.5 items-center justify-center rounded-md border text-[12.5px] font-extrabold leading-none transition ${
               color === option.value ? 'border-primary ring-2 ring-primary/25' : 'border-line hover:scale-110'
             }`}
             style={{ color: option.value ?? 'var(--ink)' }}

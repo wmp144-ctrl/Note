@@ -290,7 +290,7 @@ function PropertyValueEditor({ noteId, property, onUpdated }: PropertyValueEdito
                   void commit(next);
                 }}
                 className={cn(
-                  'rounded-lg border px-2 py-1 text-[11px] font-medium transition disabled:opacity-60',
+                  'rounded-lg border px-2 py-1 text-[12.5px] font-medium transition disabled:opacity-60',
                   active
                     ? 'border-primary bg-primary text-white shadow-sm'
                     : 'border-line bg-surface text-ink hover:border-primary/40 hover:bg-primary-soft/40',
@@ -301,7 +301,7 @@ function PropertyValueEditor({ noteId, property, onUpdated }: PropertyValueEdito
             );
           })}
         </div>
-        <p className="mt-1.5 text-[10px] text-muted">{t('multiselectHint')}</p>
+        <p className="mt-1.5 text-[12px] text-muted">{t('multiselectHint')}</p>
       </div>
     );
   }
@@ -324,7 +324,7 @@ function PropertyValueEditor({ noteId, property, onUpdated }: PropertyValueEdito
           aria-label={property.name}
         />
         {typeof property.value === 'string' && property.value ? (
-          <p className="mt-1 text-[10px] text-muted">
+          <p className="mt-1 text-[12px] text-muted">
             {t('typeDate')}: {formatStoredDate(property.value, locale, calendar)}
           </p>
         ) : null}
@@ -486,7 +486,7 @@ function AddPropertyDialog({ open, onOpenChange, noteId, assigned, onAdded }: Ad
                 >
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-medium text-ink">{definition.name}</span>
-                    <span className="block text-[10px] text-muted">
+                    <span className="block text-[12px] text-muted">
                       {t(PROPERTY_TYPE_KEYS[definition.type])}
                       {definition.options.length > 0 ? ` · ${definition.options.join('، ')}` : ''}
                     </span>
@@ -565,7 +565,7 @@ function AddPropertyDialog({ open, onOpenChange, noteId, assigned, onAdded }: Ad
                   }}
                   placeholder="کم، متوسط، زیاد"
                 />
-                <p className="mt-1 text-[10px] leading-5 text-muted">{t('infoPropertyOptionsHint')}</p>
+                <p className="mt-1 text-[12px] leading-5 text-muted">{t('infoPropertyOptionsHint')}</p>
               </div>
             ) : null}
           </div>
@@ -739,7 +739,7 @@ function PropertyManagerDialog({ open, onOpenChange }: PropertyManagerDialogProp
                               setError(null);
                             }}
                           />
-                          <p className="mt-1 text-[10px] leading-5 text-muted">{t('infoPropertyOptionsHint')}</p>
+                          <p className="mt-1 text-[12px] leading-5 text-muted">{t('infoPropertyOptionsHint')}</p>
                         </div>
                       ) : null}
                       <div className="flex items-center gap-1.5">
@@ -762,7 +762,7 @@ function PropertyManagerDialog({ open, onOpenChange }: PropertyManagerDialogProp
                     <div className="flex items-center gap-2">
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-sm font-medium text-ink">{definition.name}</span>
-                        <span className="block truncate text-[10px] text-muted">
+                        <span className="block truncate text-[12px] text-muted">
                           {t(PROPERTY_TYPE_KEYS[definition.type])}
                           {definition.options.length > 0 ? ` · ${definition.options.join('، ')}` : ''}
                         </span>
@@ -973,16 +973,16 @@ function VersionsDialog({ open, onOpenChange, noteId }: VersionsDialogProps) {
                             {t('infoVersionNumber', { version: version.version })}
                           </span>
                           {isCurrent ? (
-                            <span className="rounded-full bg-emerald-100 px-1.5 py-0.5 text-[9px] font-semibold text-emerald-800">
+                            <span className="rounded-full bg-emerald-100 px-1.5 py-0.5 text-[11px] font-semibold text-emerald-800">
                               {t('versionsCurrent')}
                             </span>
                           ) : null}
-                          <span className="rounded-full bg-surface-2 px-1.5 py-0.5 text-[9px] text-muted">
+                          <span className="rounded-full bg-surface-2 px-1.5 py-0.5 text-[11px] text-muted">
                             {t(CHANGE_TYPE_KEYS[version.changeType])}
                           </span>
                         </span>
-                        <span className="mt-0.5 block truncate text-[11px] text-muted">{version.title}</span>
-                        <span className="mt-0.5 block text-[10px] text-muted/80">
+                        <span className="mt-0.5 block truncate text-[12.5px] text-muted">{version.title}</span>
+                        <span className="mt-0.5 block text-[12px] text-muted/80">
                           {formatDateTime(version.createdAt, locale, calendar)}
                         </span>
                       </span>
@@ -991,7 +991,7 @@ function VersionsDialog({ open, onOpenChange, noteId }: VersionsDialogProps) {
                       <button
                         type="button"
                         onClick={() => void loadVersion(version, 'preview')}
-                        className="flex flex-1 items-center justify-center gap-1 rounded-lg px-1.5 py-1 text-[10px] font-medium text-muted transition hover:bg-surface hover:text-ink"
+                        className="flex flex-1 items-center justify-center gap-1 rounded-lg px-1.5 py-1 text-[12px] font-medium text-muted transition hover:bg-surface hover:text-ink"
                       >
                         <Eye className="h-3 w-3" aria-hidden />
                         {t('versionsPreview')}
@@ -999,7 +999,7 @@ function VersionsDialog({ open, onOpenChange, noteId }: VersionsDialogProps) {
                       <button
                         type="button"
                         onClick={() => void loadVersion(version, 'compare')}
-                        className="flex flex-1 items-center justify-center gap-1 rounded-lg px-1.5 py-1 text-[10px] font-medium text-muted transition hover:bg-surface hover:text-ink"
+                        className="flex flex-1 items-center justify-center gap-1 rounded-lg px-1.5 py-1 text-[12px] font-medium text-muted transition hover:bg-surface hover:text-ink"
                       >
                         <GitCompare className="h-3 w-3" aria-hidden />
                         {t('versionsCompare')}
@@ -1064,7 +1064,7 @@ function VersionsDialog({ open, onOpenChange, noteId }: VersionsDialogProps) {
                 ) : selected && mode === 'compare' ? (
                   hasChanges ? (
                     <div>
-                      <div className="mb-2 flex flex-wrap items-center gap-2 text-[10px]">
+                      <div className="mb-2 flex flex-wrap items-center gap-2 text-[12px]">
                         <span className="rounded-full bg-emerald-100 px-2 py-0.5 font-semibold text-emerald-800">
                           {t('versionsAdded', { count: addedCount })}
                         </span>
@@ -1072,7 +1072,7 @@ function VersionsDialog({ open, onOpenChange, noteId }: VersionsDialogProps) {
                           {t('versionsRemoved', { count: removedCount })}
                         </span>
                       </div>
-                      <div className="overflow-hidden rounded-lg border border-line bg-surface font-mono text-[11px] leading-6">
+                      <div className="overflow-hidden rounded-lg border border-line bg-surface font-mono text-[12.5px] leading-6">
                         {diffLines.map((line, index) => (
                           <div
                             key={index}
@@ -1137,7 +1137,7 @@ function Section({
     <section className="border-b border-line px-4 py-4 last:border-b-0">
       <div className="mb-2.5 flex items-center gap-2">
         <span className="text-primary">{icon}</span>
-        <h3 className="min-w-0 flex-1 text-[11px] font-bold uppercase tracking-wide text-muted">{title}</h3>
+        <h3 className="min-w-0 flex-1 text-[12.5px] font-bold uppercase tracking-wide text-muted">{title}</h3>
         {action}
       </div>
       {children}
@@ -1498,7 +1498,7 @@ export function InfoPanel({ noteId }: InfoPanelProps) {
             <div className="flex items-start gap-2">
               <CalendarPlus className="mt-1 h-3.5 w-3.5 shrink-0 text-muted" aria-hidden />
               <div className="min-w-0 flex-1">
-                <p className="text-[10px] text-muted">{t('infoCreated')}</p>
+                <p className="text-[12px] text-muted">{t('infoCreated')}</p>
                 <p className="mt-0.5 leading-5 text-ink/90" dir="auto">
                   {formatDateTime(detail.createdAt, locale, calendar)}
                 </p>
@@ -1507,7 +1507,7 @@ export function InfoPanel({ noteId }: InfoPanelProps) {
             <div className="flex items-start gap-2">
               <CalendarClock className="mt-1 h-3.5 w-3.5 shrink-0 text-muted" aria-hidden />
               <div className="min-w-0 flex-1">
-                <p className="text-[10px] text-muted">{t('infoUpdated')}</p>
+                <p className="text-[12px] text-muted">{t('infoUpdated')}</p>
                 <p className="mt-0.5 leading-5 text-ink/90" dir="auto">
                   {formatDateTime(detail.updatedAt, locale, calendar)}
                 </p>
@@ -1516,14 +1516,14 @@ export function InfoPanel({ noteId }: InfoPanelProps) {
             <div className="flex items-start gap-2">
               <FolderOpen className="mt-1 h-3.5 w-3.5 shrink-0 text-muted" aria-hidden />
               <div className="min-w-0 flex-1">
-                <p className="text-[10px] text-muted">{t('infoLocation')}</p>
+                <p className="text-[12px] text-muted">{t('infoLocation')}</p>
                 <p className="mt-0.5 truncate leading-5 text-ink/90" title={path.join(' / ')}>
                   {path.length > 0 ? path.join(' / ') : (snapshot?.workspace.name ?? '')}
                 </p>
               </div>
             </div>
             {detail.dailyDate ? (
-              <div className="flex items-center gap-2 rounded-lg bg-primary-soft px-2.5 py-1.5 text-[11px] font-medium text-primary-strong">
+              <div className="flex items-center gap-2 rounded-lg bg-primary-soft px-2.5 py-1.5 text-[12.5px] font-medium text-primary-strong">
                 <CalendarDays className="h-3.5 w-3.5 shrink-0" aria-hidden />
                 {t('dailyNotes')} · {formatDateOnly(`${detail.dailyDate}T12:00:00.000Z`, locale, calendar)}
               </div>
@@ -1549,7 +1549,7 @@ export function InfoPanel({ noteId }: InfoPanelProps) {
                   maxLength={16}
                   className={cn(inputClass, 'h-8.5 w-24 text-center text-base')}
                 />
-                <span className="text-[11px] text-muted">{t('noteIcon')}</span>
+                <span className="text-[12.5px] text-muted">{t('noteIcon')}</span>
               </div>
               <div className="flex items-center gap-2">
                 <input
@@ -1559,7 +1559,7 @@ export function InfoPanel({ noteId }: InfoPanelProps) {
                   className="sr-only"
                   onChange={(event) => void uploadCover(event.target.files?.[0])}
                 />
-                <Button variant="secondary" size="sm" className="text-[11px]" loading={metaBusy} onClick={() => coverInputRef.current?.click()}>
+                <Button variant="secondary" size="sm" className="text-[12.5px]" loading={metaBusy} onClick={() => coverInputRef.current?.click()}>
                   <ImagePlus className="h-3.5 w-3.5 text-primary" aria-hidden />
                   {t('noteCoverUpload')}
                 </Button>
@@ -1567,7 +1567,7 @@ export function InfoPanel({ noteId }: InfoPanelProps) {
                   <Button
                     variant="ghost"
                     size="sm"
-                    className="text-[11px] text-danger hover:bg-danger-soft"
+                    className="text-[12.5px] text-danger hover:bg-danger-soft"
                     disabled={metaBusy}
                     onClick={() => void patchMeta({ coverUrl: null })}
                   >
@@ -1580,7 +1580,7 @@ export function InfoPanel({ noteId }: InfoPanelProps) {
                 <img src={detail.coverUrl} alt={t('noteCover')} className="aspect-[16/7] w-full rounded-xl border border-line object-cover" />
               ) : null}
               <div className="rounded-xl border border-line bg-surface-2/40 p-2.5">
-                <p className="mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold text-ink">
+                <p className="mb-1.5 flex items-center gap-1.5 text-[12.5px] font-semibold text-ink">
                   <Bell className="h-3.5 w-3.5 text-primary" aria-hidden />
                   {t('noteReminder')}
                 </p>
@@ -1590,12 +1590,12 @@ export function InfoPanel({ noteId }: InfoPanelProps) {
                     value={remindDraft}
                     onChange={(event) => setRemindDraft(event.target.value)}
                     aria-label={t('noteReminder')}
-                    className={cn(inputClass, 'h-8.5 text-[11px]')}
+                    className={cn(inputClass, 'h-8.5 text-[12.5px]')}
                   />
                   <Button
                     variant="secondary"
                     size="sm"
-                    className="shrink-0 text-[10px]"
+                    className="shrink-0 text-[12px]"
                     disabled={metaBusy || !remindDraft}
                     onClick={() => {
                       const date = new Date(remindDraft);
@@ -1611,7 +1611,7 @@ export function InfoPanel({ noteId }: InfoPanelProps) {
                     type="button"
                     disabled={metaBusy}
                     onClick={() => void patchMeta({ remindAt: null })}
-                    className="mt-1.5 text-[10px] font-medium text-danger hover:underline disabled:opacity-50"
+                    className="mt-1.5 text-[12px] font-medium text-danger hover:underline disabled:opacity-50"
                   >
                     {t('noteReminderClear')}
                   </button>
@@ -1638,13 +1638,13 @@ export function InfoPanel({ noteId }: InfoPanelProps) {
             }
           >
             {detail.tags.length === 0 ? (
-              <p className="text-[11px] leading-5 text-muted">{t('infoNoTags')}</p>
+              <p className="text-[12.5px] leading-5 text-muted">{t('infoNoTags')}</p>
             ) : (
               <div className="mb-2.5 flex flex-wrap gap-1.5">
                 {detail.tags.map((tag) => (
                   <span
                     key={tag.id}
-                    className="inline-flex max-w-full items-center gap-1 rounded-lg border border-line bg-surface-2/70 py-1 pe-1 ps-2 text-[11px] font-medium text-ink"
+                    className="inline-flex max-w-full items-center gap-1 rounded-lg border border-line bg-surface-2/70 py-1 pe-1 ps-2 text-[12.5px] font-medium text-ink"
                   >
                     <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: tag.color }} aria-hidden />
                     <span className="min-w-0 truncate">{tag.name}</span>
@@ -1751,14 +1751,14 @@ export function InfoPanel({ noteId }: InfoPanelProps) {
             }
           >
             {properties.length === 0 ? (
-              <p className="text-[11px] leading-5 text-muted">{t('infoNoProperties')}</p>
+              <p className="text-[12.5px] leading-5 text-muted">{t('infoNoProperties')}</p>
             ) : (
               <div className="space-y-2">
                 {properties.map((property) => (
                   <div key={property.id} className="rounded-xl border border-line bg-surface-2/40 p-2.5">
                     <div className="mb-1.5 flex items-center gap-1.5">
                       <span className="min-w-0 flex-1 truncate text-xs font-semibold text-ink">{property.name}</span>
-                      <span className="shrink-0 rounded-md bg-surface px-1.5 py-0.5 text-[9px] text-muted">
+                      <span className="shrink-0 rounded-md bg-surface px-1.5 py-0.5 text-[11px] text-muted">
                         {t(PROPERTY_TYPE_KEYS[property.type])}
                       </span>
                       <Tip label={t('infoRemoveFromNote')}>
@@ -1816,7 +1816,7 @@ export function InfoPanel({ noteId }: InfoPanelProps) {
               onChange={(event) => void uploadFiles(event.target.files)}
             />
             {attachments.length === 0 ? (
-              <p className="text-[11px] leading-5 text-muted">{t('infoNoAttachments')}</p>
+              <p className="text-[12.5px] leading-5 text-muted">{t('infoNoAttachments')}</p>
             ) : (
               <div className="space-y-1.5">
                 {attachments.map((attachment) => (
@@ -1848,7 +1848,7 @@ export function InfoPanel({ noteId }: InfoPanelProps) {
                       title={attachment.fileName}
                     >
                       <span className="block truncate text-xs font-medium text-ink hover:text-primary">{attachment.fileName}</span>
-                      <span className="block text-[10px] text-muted">{formatBytes(attachment.sizeBytes)}</span>
+                      <span className="block text-[12px] text-muted">{formatBytes(attachment.sizeBytes)}</span>
                     </a>
                     <span className="flex shrink-0 items-center gap-0.5">
                       {attachment.kind === 'image' || attachment.mimeType === 'application/pdf' ? (
@@ -1918,9 +1918,9 @@ export function InfoPanel({ noteId }: InfoPanelProps) {
           {/* Backlinks */}
           <Section title={t('backlinksTitle')} icon={<Link2 className="h-3.5 w-3.5" aria-hidden />}>
             {backlinksLoading ? (
-              <p className="text-[11px] text-muted">{t('backlinksLoading')}</p>
+              <p className="text-[12.5px] text-muted">{t('backlinksLoading')}</p>
             ) : backlinks.length === 0 ? (
-              <p className="text-[11px] leading-5 text-muted">{t('backlinksEmpty')}</p>
+              <p className="text-[12.5px] leading-5 text-muted">{t('backlinksEmpty')}</p>
             ) : (
               <div className="space-y-1.5">
                 {backlinks.map((item) => (
@@ -1936,8 +1936,8 @@ export function InfoPanel({ noteId }: InfoPanelProps) {
                     <Bookmark className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" aria-hidden />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-xs font-semibold text-ink">{item.title || t('untitled')}</span>
-                      <span className="mt-0.5 line-clamp-2 block text-[10px] leading-4 text-muted">{item.snippet}</span>
-                      <span className="mt-0.5 block truncate text-[9px] text-muted/80">{item.folderPath.join(' / ')}</span>
+                      <span className="mt-0.5 line-clamp-2 block text-[12px] leading-4 text-muted">{item.snippet}</span>
+                      <span className="mt-0.5 block truncate text-[11px] text-muted/80">{item.folderPath.join(' / ')}</span>
                     </span>
                   </button>
                 ))}
@@ -1947,12 +1947,12 @@ export function InfoPanel({ noteId }: InfoPanelProps) {
 
           {/* Export & history */}
           <section className="space-y-2 px-4 py-4">
-            <p className="px-1 text-[10px] font-semibold uppercase tracking-wide text-muted">{t('infoExport')}</p>
+            <p className="px-1 text-[12px] font-semibold uppercase tracking-wide text-muted">{t('infoExport')}</p>
             <div className="grid grid-cols-2 gap-2">
               <Button
                 variant="secondary"
                 size="sm"
-                className="w-full text-[11px]"
+                className="w-full text-[12.5px]"
                 onClick={() => void handleExport('docx')}
                 loading={exporting === 'docx'}
                 disabled={exporting !== null}
@@ -1963,7 +1963,7 @@ export function InfoPanel({ noteId }: InfoPanelProps) {
               <Button
                 variant="secondary"
                 size="sm"
-                className="w-full text-[11px]"
+                className="w-full text-[12.5px]"
                 onClick={() => void handleExport('pdf')}
                 loading={exporting === 'pdf'}
                 disabled={exporting !== null}
@@ -1976,7 +1976,7 @@ export function InfoPanel({ noteId }: InfoPanelProps) {
               <Button
                 variant="secondary"
                 size="sm"
-                className="w-full text-[11px]"
+                className="w-full text-[12.5px]"
                 onClick={() => void handleExport('md')}
                 loading={exporting === 'md'}
                 disabled={exporting !== null}
@@ -1987,7 +1987,7 @@ export function InfoPanel({ noteId }: InfoPanelProps) {
               <Button
                 variant="secondary"
                 size="sm"
-                className="w-full text-[11px]"
+                className="w-full text-[12.5px]"
                 onClick={() => void handleExport('html')}
                 loading={exporting === 'html'}
                 disabled={exporting !== null}
@@ -1999,7 +1999,7 @@ export function InfoPanel({ noteId }: InfoPanelProps) {
             <Button
               variant="secondary"
               size="sm"
-              className="w-full text-[11px]"
+              className="w-full text-[12.5px]"
               disabled={exporting !== null}
               onClick={() => {
                 let done = false;

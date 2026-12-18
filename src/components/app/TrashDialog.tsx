@@ -155,7 +155,7 @@ export function TrashDialog({ open, onOpenChange }: TrashDialogProps) {
               </span>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium text-ink">{item.name || t('untitled')}</p>
-                <p className="mt-0.5 text-[10px] text-muted">
+                <p className="mt-0.5 text-[12px] text-muted">
                   {item.itemType === 'folder' ? t('trashTypeFolder') : t('trashTypeNote')} ·{' '}
                   {formatDateTime(item.deletedAt, locale, calendar)}
                 </p>

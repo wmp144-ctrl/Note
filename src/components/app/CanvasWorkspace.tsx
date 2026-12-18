@@ -887,12 +887,12 @@ export function CanvasWorkspace({ open, onOpenChange }: CanvasWorkspaceProps) {
 
   const saveBadge =
     saveState === 'saving' ? (
-      <span className="flex items-center gap-1 text-[11px] text-muted">
+      <span className="flex items-center gap-1 text-[12.5px] text-muted">
         <Loader2 className="h-3 w-3 animate-spin" aria-hidden />
         {t('canvasSaving')}
       </span>
     ) : saveState === 'saved' ? (
-      <span className="flex items-center gap-1 text-[11px] text-emerald-600">
+      <span className="flex items-center gap-1 text-[12.5px] text-emerald-600">
         <Check className="h-3 w-3" aria-hidden />
         {t('canvasSaved')}
       </span>
@@ -904,14 +904,14 @@ export function CanvasWorkspace({ open, onOpenChange }: CanvasWorkspaceProps) {
           if (pendingTitleRef.current) void persistTitle();
         }}
         title={t('retry')}
-        className="rounded-md px-1 text-[11px] font-medium text-danger underline-offset-2 hover:underline"
+        className="rounded-md px-1 text-[12.5px] font-medium text-danger underline-offset-2 hover:underline"
       >
         {t('canvasSaveError')} · {t('retry')}
       </button>
     ) : null;
 
   const toolbarButton =
-    'flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[11px] font-medium text-ink/85 transition hover:bg-primary-soft hover:text-primary-strong disabled:opacity-40';
+    'flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[12.5px] font-medium text-ink/85 transition hover:bg-primary-soft hover:text-primary-strong disabled:opacity-40';
 
   return (
     <Modal
@@ -930,7 +930,7 @@ export function CanvasWorkspace({ open, onOpenChange }: CanvasWorkspaceProps) {
           </Button>
           <div className="scrollbar-thin min-h-0 flex-1 space-y-1 overflow-y-auto">
             {listLoading && canvases.length === 0 ? (
-              <p className="px-2 py-3 text-[11px] text-muted">{t('baseLoading')}</p>
+              <p className="px-2 py-3 text-[12.5px] text-muted">{t('baseLoading')}</p>
             ) : null}
             {canvases.map((item) => (
               <button
@@ -1063,7 +1063,7 @@ export function CanvasWorkspace({ open, onOpenChange }: CanvasWorkspaceProps) {
                     onChange={(event) => setCardQuery(event.target.value)}
                     placeholder={t('canvasSearchPlaceholder')}
                     aria-label={t('canvasSearchPlaceholder')}
-                    className="h-7 w-36 rounded-lg border border-line bg-surface ps-7 pe-2 text-[11px] text-ink outline-none focus:border-primary"
+                    className="h-7 w-36 rounded-lg border border-line bg-surface ps-7 pe-2 text-[12.5px] text-ink outline-none focus:border-primary"
                   />
                 </label>
 
@@ -1073,7 +1073,7 @@ export function CanvasWorkspace({ open, onOpenChange }: CanvasWorkspaceProps) {
                   </button>
                   <button
                     type="button"
-                    className="min-w-12 rounded-lg px-1.5 py-1.5 text-center text-[11px] font-semibold tabular-nums text-muted hover:bg-surface"
+                    className="min-w-12 rounded-lg px-1.5 py-1.5 text-center text-[12.5px] font-semibold tabular-nums text-muted hover:bg-surface"
                     dir="ltr"
                     onClick={() => zoomButton(1 / viewport.zoom)}
                     title={t('canvasResetZoom')}
@@ -1097,7 +1097,7 @@ export function CanvasWorkspace({ open, onOpenChange }: CanvasWorkspaceProps) {
 
               {selectedIds.length > 0 ? (
                 <div className="mt-2 flex flex-wrap items-center gap-1 rounded-xl border border-primary/25 bg-primary-soft/60 p-1.5">
-                  <span className="px-1.5 text-[11px] font-semibold text-primary-strong">
+                  <span className="px-1.5 text-[12.5px] font-semibold text-primary-strong">
                     {t('canvasMultiSelected', { count: selectedIds.length })}
                   </span>
                   {([
@@ -1141,7 +1141,7 @@ export function CanvasWorkspace({ open, onOpenChange }: CanvasWorkspaceProps) {
                     <MoveVertical className="h-3.5 w-3.5" aria-hidden />
                   </button>
                   <span className="mx-0.5 h-5 w-px bg-primary/20" aria-hidden />
-                  <span className="px-1 text-[10px] text-muted">{t('canvasCardColor')}</span>
+                  <span className="px-1 text-[12px] text-muted">{t('canvasCardColor')}</span>
                   {CARD_COLORS.map((color) => (
                     <button
                       key={color}
@@ -1164,7 +1164,7 @@ export function CanvasWorkspace({ open, onOpenChange }: CanvasWorkspaceProps) {
                   <button
                     type="button"
                     onClick={removeSelected}
-                    className="ms-auto flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium text-danger hover:bg-danger-soft"
+                    className="ms-auto flex items-center gap-1 rounded-lg px-2 py-1 text-[12.5px] font-medium text-danger hover:bg-danger-soft"
                   >
                     <Trash2 className="h-3.5 w-3.5" aria-hidden />
                     {t('canvasDeleteCard')}
@@ -1176,7 +1176,7 @@ export function CanvasWorkspace({ open, onOpenChange }: CanvasWorkspaceProps) {
               {notePickerOpen ? (
                 <div data-canvas-ui className="mt-2 rounded-xl border border-line bg-surface p-2 shadow-sm">
                   <div className="mb-1.5 flex items-center gap-2">
-                    <span className="flex items-center gap-1 text-[11px] font-semibold text-muted">
+                    <span className="flex items-center gap-1 text-[12.5px] font-semibold text-muted">
                       <Search className="h-3.5 w-3.5" aria-hidden />
                       {t('canvasPickNote')}
                     </span>
@@ -1198,7 +1198,7 @@ export function CanvasWorkspace({ open, onOpenChange }: CanvasWorkspaceProps) {
                   </div>
                   <div className="scrollbar-thin max-h-36 space-y-0.5 overflow-y-auto">
                     {filteredNotes.length === 0 ? (
-                      <p className="px-2 py-2 text-[11px] text-muted">{t('canvasNoNotes')}</p>
+                      <p className="px-2 py-2 text-[12.5px] text-muted">{t('canvasNoNotes')}</p>
                     ) : (
                       filteredNotes.map((note) => (
                         <button
@@ -1221,7 +1221,7 @@ export function CanvasWorkspace({ open, onOpenChange }: CanvasWorkspaceProps) {
               ) : null}
 
               {connectingFrom ? (
-                <div className="mt-2 flex items-center justify-between gap-2 rounded-xl border border-primary/30 bg-primary-soft px-3 py-1.5 text-[11px] text-primary-strong">
+                <div className="mt-2 flex items-center justify-between gap-2 rounded-xl border border-primary/30 bg-primary-soft px-3 py-1.5 text-[12.5px] text-primary-strong">
                   <span>
                     {t('canvasConnectingFrom', {
                       name: cardsById.get(connectingFrom)?.title || t('baseNoValues'),
@@ -1246,7 +1246,7 @@ export function CanvasWorkspace({ open, onOpenChange }: CanvasWorkspaceProps) {
                 {data.cards.length === 0 ? (
                   <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-1 text-center text-xs text-muted">
                     <p className="font-medium">{t('canvasEmptyHint')}</p>
-                    <p className="text-[11px]">{t('canvasHint')}</p>
+                    <p className="text-[12.5px]">{t('canvasHint')}</p>
                   </div>
                 ) : null}
 
@@ -1420,7 +1420,7 @@ export function CanvasWorkspace({ open, onOpenChange }: CanvasWorkspaceProps) {
                               <ExternalLink className="h-2.5 w-2.5" />
                             )}
                           </span>
-                          <span className="min-w-0 flex-1 truncate text-[10px] font-semibold text-muted">
+                          <span className="min-w-0 flex-1 truncate text-[12px] font-semibold text-muted">
                             {card.type === 'note'
                               ? notesById.get(card.noteId ?? '')?.title || t('canvasMissingNote')
                               : card.type === 'image'
@@ -1440,7 +1440,7 @@ export function CanvasWorkspace({ open, onOpenChange }: CanvasWorkspaceProps) {
                                 event.stopPropagation();
                                 completeConnection(card.id);
                               }}
-                              className="rounded-md bg-primary px-1.5 py-0.5 text-[10px] font-semibold text-white hover:bg-primary-strong"
+                              className="rounded-md bg-primary px-1.5 py-0.5 text-[12px] font-semibold text-white hover:bg-primary-strong"
                             >
                               {t('canvasDone')}
                             </button>
@@ -1489,7 +1489,7 @@ export function CanvasWorkspace({ open, onOpenChange }: CanvasWorkspaceProps) {
                                   ? detail.contentMarkdown.replace(/^#{1,6}\s+/gm, '').replace(/[*_`>\-\[\]()]/g, '').replace(/\s+/g, ' ').trim()
                                   : '';
                                 return (
-                                  <p className="line-clamp-4 whitespace-pre-wrap text-[11px] leading-5 text-muted">
+                                  <p className="line-clamp-4 whitespace-pre-wrap text-[12.5px] leading-5 text-muted">
                                     {plain ? plain.slice(0, 240) : t('canvasPreviewEmpty')}
                                   </p>
                                 );
@@ -1503,7 +1503,7 @@ export function CanvasWorkspace({ open, onOpenChange }: CanvasWorkspaceProps) {
                                   event.stopPropagation();
                                   if (card.noteId) openNote(card.noteId);
                                 }}
-                                className="mt-auto inline-flex w-fit items-center gap-1 rounded-lg bg-primary-soft px-2 py-1 text-[10px] font-semibold text-primary-strong hover:bg-primary/15 disabled:opacity-40"
+                                className="mt-auto inline-flex w-fit items-center gap-1 rounded-lg bg-primary-soft px-2 py-1 text-[12px] font-semibold text-primary-strong hover:bg-primary/15 disabled:opacity-40"
                               >
                                 <FileText className="h-3 w-3" aria-hidden />
                                 {t('canvasOpenNote')}
@@ -1549,7 +1549,7 @@ export function CanvasWorkspace({ open, onOpenChange }: CanvasWorkspaceProps) {
                                 aria-label={t('canvasLinkUrlPlaceholder')}
                                 onPointerDown={(event) => event.stopPropagation()}
                                 onChange={(event) => patchCard(card.id, { linkUrl: event.target.value })}
-                                className="w-full rounded-md border border-line bg-surface-2/50 px-1.5 py-1 text-[11px] text-ink outline-none focus:border-primary"
+                                className="w-full rounded-md border border-line bg-surface-2/50 px-1.5 py-1 text-[12.5px] text-ink outline-none focus:border-primary"
                               />
                               {card.linkUrl && /^https?:\/\//i.test(card.linkUrl) ? (
                                 <a
@@ -1558,7 +1558,7 @@ export function CanvasWorkspace({ open, onOpenChange }: CanvasWorkspaceProps) {
                                   target="_blank"
                                   rel="noopener noreferrer"
                                   onPointerDown={(event) => event.stopPropagation()}
-                                  className="mt-auto inline-flex w-fit items-center gap-1 rounded-lg bg-primary-soft px-2 py-1 text-[10px] font-semibold text-primary-strong hover:bg-primary/15"
+                                  className="mt-auto inline-flex w-fit items-center gap-1 rounded-lg bg-primary-soft px-2 py-1 text-[12px] font-semibold text-primary-strong hover:bg-primary/15"
                                 >
                                   <ExternalLink className="h-3 w-3" aria-hidden />
                                   {t('canvasLinkOpen')}
@@ -1646,7 +1646,7 @@ export function CanvasWorkspace({ open, onOpenChange }: CanvasWorkspaceProps) {
                 })() : null}
               </div>
 
-              <p className="mt-1.5 shrink-0 text-[10px] leading-5 text-muted">
+              <p className="mt-1.5 shrink-0 text-[12px] leading-5 text-muted">
                 {t('canvasHint')} · {t('canvasDeleteHint')}
               </p>
             </>

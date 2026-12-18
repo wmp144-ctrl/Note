@@ -154,7 +154,7 @@ export function MoveDialog({ target, onOpenChange }: MoveDialogProps) {
                 <FolderRoot className="h-4 w-4 shrink-0" aria-hidden />
                 <span className="min-w-0 flex-1 truncate">{t('moveToRoot')}</span>
                 {target.parentId === null ? (
-                  <span className="text-[10px] text-muted">{t('infoLocation')}</span>
+                  <span className="text-[12px] text-muted">{t('infoLocation')}</span>
                 ) : null}
               </button>
             ) : null}
@@ -176,7 +176,7 @@ export function MoveDialog({ target, onOpenChange }: MoveDialogProps) {
                 >
                   <Folder className="h-4 w-4 shrink-0 text-primary/80" aria-hidden />
                   <span className="min-w-0 flex-1 truncate">{folder.name}</span>
-                  {isCurrent ? <span className="text-[10px] text-muted">{t('infoLocation')}</span> : null}
+                  {isCurrent ? <span className="text-[12px] text-muted">{t('infoLocation')}</span> : null}
                 </button>
               );
             })}

@@ -24,7 +24,7 @@ import type { AppDialogKind } from './TopBar';
 import { useI18n } from '@/hooks/use-i18n';
 import { useNoteActions } from '@/hooks/use-note-actions';
 import { apiFetch, errorMessage } from '@/lib/api-client';
-import { applySettingsToDocument } from '@/lib/apply-settings';
+import { applySettingsToDocument, nextThemeMode } from '@/lib/apply-settings';
 import { cn } from '@/lib/utils';
 import { toast } from '@/stores/toast-store';
 import { useUiStore } from '@/stores/ui-store';
@@ -64,7 +64,7 @@ export function CommandPalette({ open, onOpenChange, onOpenDialog }: CommandPale
   const toggleTheme = async () => {
     const current = useWorkspaceStore.getState().snapshot?.settings;
     if (!current) return;
-    const nextTheme: ThemeKind = current.theme === 'dark' ? 'light' : 'dark';
+    const nextTheme: ThemeKind = nextThemeMode(current.theme);
     const optimistic: UserSettingsDTO = { ...current, theme: nextTheme };
     useWorkspaceStore.getState().setSettings(optimistic);
     applySettingsToDocument(optimistic);
@@ -278,7 +278,7 @@ export function CommandPalette({ open, onOpenChange, onOpenDialog }: CommandPale
                 return (
                   <li key={item.id}>
                     {showSection ? (
-                      <p className="px-3 pb-1 pt-2 text-[10px] font-bold uppercase tracking-wide text-muted">{item.section}</p>
+                      <p className="px-3 pb-1 pt-2 text-[12px] font-bold uppercase tracking-wide text-muted">{item.section}</p>
                     ) : null}
                     <button
                       type="button"
@@ -292,7 +292,7 @@ export function CommandPalette({ open, onOpenChange, onOpenDialog }: CommandPale
                     >
                       <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-surface-2/80">{item.icon}</span>
                       <span className="min-w-0 flex-1 truncate font-medium">{item.label}</span>
-                      {item.hint ? <span className="shrink-0 text-[10px] text-muted">{item.hint}</span> : null}
+                      {item.hint ? <span className="shrink-0 text-[12px] text-muted">{item.hint}</span> : null}
                     </button>
                   </li>
                 );
@@ -300,7 +300,7 @@ export function CommandPalette({ open, onOpenChange, onOpenDialog }: CommandPale
             </ul>
           )}
         </div>
-        <p className="text-center text-[10px] text-muted">{t('paletteHint')}</p>
+        <p className="text-center text-[12px] text-muted">{t('paletteHint')}</p>
       </div>
     </Modal>
   );

@@ -22,7 +22,7 @@ export default function GlobalError({
               Reload the page. If the problem continues, check the database connection.
             </p>
             {error.digest ? (
-              <p className="mt-2 text-[11px] text-[#9ca3af]" dir="ltr">
+              <p className="mt-2 text-[12.5px] text-[#9ca3af]" dir="ltr">
                 {error.digest}
               </p>
             ) : null}

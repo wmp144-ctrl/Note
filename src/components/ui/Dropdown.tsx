@@ -59,7 +59,7 @@ export function DropdownMenuSeparator() {
 
 export function DropdownMenuLabel({ children }: { children: ReactNode }) {
   return (
-    <DropdownPrimitive.Label className="px-2.5 pb-1 pt-1.5 text-[11px] font-medium uppercase tracking-wide text-muted">
+    <DropdownPrimitive.Label className="px-2.5 pb-1 pt-1.5 text-[12.5px] font-medium uppercase tracking-wide text-muted">
       {children}
     </DropdownPrimitive.Label>
   );

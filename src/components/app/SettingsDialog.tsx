@@ -20,13 +20,15 @@ import { Modal } from '@/components/ui/Modal';
 import { Button, labelClass, selectClass } from '@/components/ui/Button';
 import { useI18n } from '@/hooks/use-i18n';
 import { apiFetch, errorMessage } from '@/lib/api-client';
-import { applySettingsToDocument } from '@/lib/apply-settings';
+import { ACCENT_COLORS, applySettingsToDocument } from '@/lib/apply-settings';
 import { toast } from '@/stores/toast-store';
 import { useUiStore } from '@/stores/ui-store';
 import { useWorkspaceStore } from '@/stores/workspace-store';
 import type {
+  AccentColorKind,
   CalendarKind,
   DateFormatKind,
+  DensityKind,
   EditorMode,
   EditorTextDirection,
   FontFamilyKind,
@@ -99,7 +101,7 @@ function RangeField({
         <label htmlFor={id} className="text-[13px] font-medium text-ink">
           {label}
         </label>
-        <span className="rounded-md bg-surface-2 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-muted" dir="ltr">
+        <span className="rounded-md bg-surface-2 px-2 py-0.5 text-[12.5px] font-semibold tabular-nums text-muted" dir="ltr">
           {format ? format(draft) : `${draft}${suffix ?? ''}`}
         </span>
       </div>
@@ -173,7 +175,7 @@ function SectionCard({
         <h3 className="text-sm font-semibold text-ink">{title}</h3>
       </div>
       <div className="space-y-3">{children}</div>
-      {hint ? <p className="mt-3 text-[11px] leading-5 text-muted">{hint}</p> : null}
+      {hint ? <p className="mt-3 text-[12.5px] leading-5 text-muted">{hint}</p> : null}
     </section>
   );
 }
@@ -450,7 +452,7 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
       footer={
         <>
           {saving ? (
-            <span className="me-auto flex items-center gap-1.5 text-[11px] text-muted">
+            <span className="me-auto flex items-center gap-1.5 text-[12.5px] text-muted">
               <Loader2 className="h-3 w-3 animate-spin" aria-hidden />
               {t('baseSaving')}
             </span>
@@ -490,9 +492,59 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
                 [
                   { value: 'light', label: t('settingsThemeLight') },
                   { value: 'dark', label: t('settingsThemeDark') },
+                  { value: 'system', label: t('themeSystem') },
                 ],
                 (value) => void update({ theme: value }),
               )}
+              <div>
+                <span className={labelClass}>{t('settingsAccent')}</span>
+                <div className="mt-1.5 flex flex-wrap gap-2" role="group" aria-label={t('settingsAccent')}>
+                  {ACCENT_COLORS.map((accent) => {
+                    const swatch: Record<AccentColorKind, string> = {
+                      teal: '#0f766e',
+                      indigo: '#4f46e5',
+                      rose: '#e11d48',
+                      amber: '#b45309',
+                      emerald: '#059669',
+                    };
+                    const active = settings.accentColor === accent.value;
+                    return (
+                      <button
+                        key={accent.value}
+                        type="button"
+                        aria-pressed={active}
+                        title={locale === 'fa' ? accent.labelFa : accent.labelEn}
+                        onClick={() => void update({ accentColor: accent.value })}
+                        className={`flex items-center gap-1.5 rounded-xl border px-2 py-1.5 text-[12px] font-medium transition ${
+                          active
+                            ? 'border-primary bg-primary-soft text-primary-strong'
+                            : 'border-line bg-surface text-muted hover:border-primary/40 hover:text-ink'
+                        }`}
+                      >
+                        <span
+                          className="h-3.5 w-3.5 rounded-full"
+                          style={{ backgroundColor: swatch[accent.value] }}
+                          aria-hidden
+                        />
+                        {locale === 'fa' ? accent.labelFa : accent.labelEn}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              <div>
+                <span className={labelClass}>{t('settingsDensity')}</span>
+                <div className="mt-1.5">
+                  {segmented<DensityKind>(
+                    settings.density,
+                    [
+                      { value: 'comfortable', label: t('densityComfortable') },
+                      { value: 'compact', label: t('densityCompact') },
+                    ],
+                    (value) => void update({ density: value }),
+                  )}
+                </div>
+              </div>
               <div>
                 <label htmlFor="settings-font-family" className={labelClass}>
                   {t('settingsFontFamily')}
@@ -582,7 +634,7 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
                   ],
                   (value) => void update({ textDirection: value }),
                 )}
-                <p className="mt-1.5 text-[11px] leading-5 text-muted">{t('settingsDirectionHint')}</p>
+                <p className="mt-1.5 text-[12.5px] leading-5 text-muted">{t('settingsDirectionHint')}</p>
               </div>
               <div className="border-t border-line pt-1">
                 <Toggle
@@ -612,7 +664,7 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
               suffix=" ms"
               onCommit={(value) => void update({ autosaveDelay: value })}
             />
-            <p className="text-[11px] leading-5 text-muted">{t('settingsAutosaveDelayHint')}</p>
+            <p className="text-[12.5px] leading-5 text-muted">{t('settingsAutosaveDelayHint')}</p>
           </SectionCard>
         </div>
       ) : null}
@@ -685,7 +737,7 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
                 {t('exportWorkspace')}
               </Button>
             </div>
-            <p className="mt-1.5 text-[11px] leading-5 text-muted">{t('exportWorkspaceHint')}</p>
+            <p className="mt-1.5 text-[12.5px] leading-5 text-muted">{t('exportWorkspaceHint')}</p>
           </SectionCard>
 
           <SectionCard icon={<Upload className="h-4 w-4" aria-hidden />} title={t('settingsRestoreBackup')}>
@@ -713,7 +765,7 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
                   <ShieldAlert className="h-4 w-4 text-warning" aria-hidden />
                   {t('settingsRestoreConfirmTitle')} — <span dir="ltr">{pendingRestore.fileName}</span>
                 </p>
-                <p className="mt-1 text-[11px] leading-5 text-muted">{t('settingsRestoreConfirmBody')}</p>
+                <p className="mt-1 text-[12.5px] leading-5 text-muted">{t('settingsRestoreConfirmBody')}</p>
                 <div className="mt-2 space-y-1.5">
                   <label className="flex cursor-pointer items-center gap-2 text-xs text-ink">
                     <input
@@ -815,7 +867,7 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
                     void update({ versionRetentionCount: value });
                   }}
                 />
-                <p className="mt-1 text-[10px] text-muted">
+                <p className="mt-1 text-[12px] text-muted">
                   {settings.versionRetentionCount === 0 ? t('settingsVersionUnlimited') : null}
                 </p>
               </div>
@@ -836,7 +888,7 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
                     void update({ versionRetentionDays: value });
                   }}
                 />
-                <p className="mt-1 text-[10px] text-muted">
+                <p className="mt-1 text-[12px] text-muted">
                   {settings.versionRetentionDays === 0 ? t('settingsVersionUnlimited') : null}
                 </p>
               </div>

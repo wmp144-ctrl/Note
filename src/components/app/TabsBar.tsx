@@ -1,9 +1,11 @@
 'use client';
 
+import { useState } from 'react';
 import { CalendarDays, FileText, X } from 'lucide-react';
 import { useI18n } from '@/hooks/use-i18n';
 import { useUiStore } from '@/stores/ui-store';
 import { useWorkspaceStore } from '@/stores/workspace-store';
+import { cn } from '@/lib/utils';
 
 export function TabsBar() {
   const { t } = useI18n();
@@ -11,13 +13,15 @@ export function TabsBar() {
   const activeNoteId = useUiStore((state) => state.activeNoteId);
   const setActiveNote = useUiStore((state) => state.setActiveNote);
   const closeTab = useUiStore((state) => state.closeTab);
+  const reorderTabs = useUiStore((state) => state.reorderTabs);
   const notes = useWorkspaceStore((state) => state.snapshot?.notes);
+  const [dragId, setDragId] = useState<string | null>(null);
 
   if (tabs.length === 0) return null;
 
   return (
     <div
-      className="no-print flex h-11 shrink-0 items-end gap-1 overflow-x-auto border-b border-line bg-surface-2/70 px-2 pt-2 sm:px-3"
+      className="no-print flex h-12 shrink-0 items-center gap-1.5 overflow-x-auto border-b border-line bg-surface-2/70 px-2 py-1.5 sm:px-3"
       role="tablist"
       aria-label={t('appName')}
     >
@@ -28,24 +32,53 @@ export function TabsBar() {
         return (
           <div
             key={tab.noteId}
-            className={`group flex h-9 max-w-[220px] min-w-[140px] shrink-0 items-center gap-1 rounded-t-xl border border-b-0 px-1 transition-colors ${
-              isActive
-                ? 'border-line bg-surface text-ink'
-                : 'border-transparent bg-transparent text-muted hover:bg-surface/60 hover:text-ink'
-            }`}
+            draggable
+            onDragStart={(event) => {
+              setDragId(tab.noteId);
+              event.dataTransfer.effectAllowed = 'move';
+              try {
+                event.dataTransfer.setData('text/plain', tab.noteId);
+              } catch {
+                // ignore
+              }
+            }}
+            onDragEnd={() => setDragId(null)}
+            onDragOver={(event) => {
+              if (dragId && dragId !== tab.noteId) event.preventDefault();
+            }}
+            onDrop={(event) => {
+              event.preventDefault();
+              const source = dragId ?? event.dataTransfer.getData('text/plain');
+              if (source) reorderTabs(source, tab.noteId);
+              setDragId(null);
+            }}
+            onAuxClick={(event) => {
+              if (event.button === 1) {
+                event.preventDefault();
+                closeTab(tab.noteId);
+              }
+            }}
+            title={t('tabsReorderHint')}
+            data-active={isActive}
+            className={cn(
+              'tab-pill group flex h-9 max-w-[220px] min-w-[132px] shrink-0 items-center gap-1 rounded-xl px-1.5',
+              isActive ? 'text-ink' : 'text-muted hover:bg-surface/70 hover:text-ink',
+              dragId === tab.noteId && 'opacity-50',
+            )}
           >
             <button
               type="button"
               role="tab"
               aria-selected={isActive}
               onClick={() => setActiveNote(tab.noteId)}
-              className="flex min-w-0 flex-1 items-center gap-1.5 rounded-lg px-2 py-1.5 text-start text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-primary/20"
-              title={title}
+              className="flex min-w-0 flex-1 items-center gap-1.5 rounded-lg px-1.5 py-1.5 text-start text-[12.5px] font-medium outline-none"
             >
-              {summary?.dailyDate ? (
+              {summary?.icon ? (
+                <span className="shrink-0 text-[14px] leading-none">{summary.icon}</span>
+              ) : summary?.dailyDate ? (
                 <CalendarDays className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden />
               ) : (
-                <FileText className={`h-3.5 w-3.5 shrink-0 ${isActive ? 'text-primary' : ''}`} aria-hidden />
+                <FileText className={cn('h-3.5 w-3.5 shrink-0', isActive && 'text-primary')} aria-hidden />
               )}
               <span className="truncate">{title}</span>
             </button>
@@ -54,7 +87,7 @@ export function TabsBar() {
               onClick={() => closeTab(tab.noteId)}
               aria-label={`${t('tabClose')}: ${title}`}
               title={t('tabClose')}
-              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-muted opacity-60 transition hover:bg-surface-2 hover:text-ink hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20 group-hover:opacity-100"
+              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-muted opacity-60 transition hover:bg-surface-2 hover:text-ink hover:opacity-100 group-hover:opacity-100"
             >
               <X className="h-3.5 w-3.5" aria-hidden />
             </button>

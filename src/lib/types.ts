@@ -35,7 +35,9 @@ export interface WorkspaceDTO {
   name: string;
 }
 
-export type ThemeKind = 'light' | 'dark';
+export type ThemeKind = 'light' | 'dark' | 'system';
+export type AccentColorKind = 'teal' | 'indigo' | 'rose' | 'amber' | 'emerald';
+export type DensityKind = 'comfortable' | 'compact';
 export type FontFamilyKind = 'vazirmatn' | 'inter' | 'system';
 export type EditorTextDirection = 'auto' | 'rtl' | 'ltr';
 export type DateFormatKind = 'short' | 'medium' | 'long';
@@ -44,6 +46,8 @@ export interface UserSettingsDTO {
   locale: Locale;
   calendar: CalendarKind;
   theme: ThemeKind;
+  accentColor: AccentColorKind;
+  density: DensityKind;
   fontFamily: FontFamilyKind;
   fontSize: number;
   contentWidth: number;
