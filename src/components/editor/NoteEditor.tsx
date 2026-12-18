@@ -11,6 +11,7 @@ import { NegarTable, NegarTableCell, NegarTableHeader, NegarTableRow, parseTabul
 import { useI18n } from '@/hooks/use-i18n';
 import { InternalLink } from './extensions/internal-link';
 import { TextDirection } from './extensions/text-direction';
+import { CollapsibleSection, FootnoteRef, HighlightedCodeBlock } from './extensions/advanced';
 import type { EditorMode, TiptapDoc } from '@/lib/types';
 
 interface NoteEditorProps {
@@ -84,8 +85,11 @@ export function NoteEditor({
     extensions: [
       StarterKit.configure({
         heading: { levels: [1, 2, 3, 4] },
-        codeBlock: { HTMLAttributes: { class: 'code-block', dir: 'ltr' } },
+        codeBlock: false,
       }),
+      HighlightedCodeBlock.configure({ HTMLAttributes: { class: 'code-block', dir: 'ltr' } }),
+      CollapsibleSection,
+      FootnoteRef,
       Underline,
       Link.configure({
         openOnClick: false,

@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -9,7 +9,10 @@ import {
   ChevronLeft,
   ChevronRight,
   Columns3,
+  Download,
   Filter,
+  Kanban,
+  Images,
   LayoutGrid,
   List,
   Loader2,
@@ -180,6 +183,7 @@ export function BasesWorkspace({ open, onOpenChange }: BasesWorkspaceProps) {
   const [deleteTarget, setDeleteTarget] = useState<BaseDTO | null>(null);
   const [showOptions, setShowOptions] = useState(true);
   const [calendarView, setCalendarView] = useState<CalendarView>(() => todayView(calendar));
+  const [viewName, setViewName] = useState('');
 
   const configRef = useRef<BaseConfigDTO | null>(null);
   /** ID of the Base that configRef/rows currently belong to. Set synchronously on switch. */
@@ -620,6 +624,44 @@ export function BasesWorkspace({ open, onOpenChange }: BasesWorkspaceProps) {
     });
   };
 
+  const groupBy = config?.groupBy ?? 'none';
+  const groupedRows = useMemo(() => {
+    if (!config) return [] as Array<{ key: string; rows: BaseRowDTO[] }>;
+    if (config.groupBy === 'none') return [{ key: '', rows }];
+    const map = new Map<string, BaseRowDTO[]>();
+    for (const row of rows) {
+      const raw = formatValueForKey(row, config.groupBy, definitions, locale, calendar, t);
+      const key = raw === t('baseNoValues') ? t('baseNoValues') : raw || t('baseNoValues');
+      const list = map.get(key) ?? [];
+      list.push(row);
+      map.set(key, list);
+    }
+    return Array.from(map.entries()).map(([key, list]) => ({ key, rows: list }));
+  }, [calendar, config, definitions, locale, rows, t]);
+
+  const summarize = (key: string): string => {
+    const kind = config?.summaries[key];
+    if (!kind) return '';
+    if (kind === 'count') return String(rows.length);
+    if (kind === 'filled') {
+      return String(rows.filter((row) => formatValueForKey(row, key, definitions, locale, calendar, t) !== t('baseNoValues')).length);
+    }
+    const values: number[] = [];
+    if (key.startsWith('prop:')) {
+      for (const row of rows) {
+        const value = row.properties[key.slice(5)];
+        const num = typeof value === 'number' ? value : typeof value === 'string' && value.trim() !== '' ? Number(value) : NaN;
+        if (Number.isFinite(num)) values.push(num);
+      }
+    }
+    if (values.length === 0) return '—';
+    if (kind === 'sum') return String(Math.round(values.reduce((a, b) => a + b, 0) * 100) / 100);
+    if (kind === 'avg') return String(Math.round((values.reduce((a, b) => a + b, 0) / values.length) * 100) / 100);
+    if (kind === 'min') return String(Math.min(...values));
+    if (kind === 'max') return String(Math.max(...values));
+    return '';
+  };
+
   const calendarCells = useMemo(() => {
     if (!config || config.view !== 'calendar') return null;
     const month = buildCalendarMonth(calendarView, locale);
@@ -775,6 +817,8 @@ export function BasesWorkspace({ open, onOpenChange }: BasesWorkspaceProps) {
                       { value: 'cards', label: t('baseViewCards'), icon: <LayoutGrid className="h-3.5 w-3.5" aria-hidden /> },
                       { value: 'list', label: t('baseViewList'), icon: <List className="h-3.5 w-3.5" aria-hidden /> },
                       { value: 'calendar', label: t('baseViewCalendar'), icon: <CalendarDays className="h-3.5 w-3.5" aria-hidden /> },
+                      { value: 'gallery', label: t('baseViewGallery'), icon: <Images className="h-3.5 w-3.5" aria-hidden /> },
+                      { value: 'board', label: t('baseViewBoard'), icon: <Kanban className="h-3.5 w-3.5" aria-hidden /> },
                     ] as Array<{ value: BaseViewType; label: string; icon: React.ReactNode }>
                   ).map((option) => (
                     <button
@@ -802,6 +846,101 @@ export function BasesWorkspace({ open, onOpenChange }: BasesWorkspaceProps) {
                 <span className="ms-auto rounded-full bg-surface-2 px-2 py-0.5 text-[11px] text-muted">
                   {t('baseRowsCount', { count: rows.length })}
                 </span>
+              </div>
+
+              {/* Saved views + CSV export */}
+              <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                {config.savedViews.length > 0 ? (
+                  <>
+                    <select
+                      aria-label={t('baseSavedViews')}
+                      className="h-8 max-w-[180px] rounded-lg border border-line bg-surface px-2 text-[11px] text-ink outline-none focus:border-primary"
+                      value={config.activeViewId ?? ''}
+                      onChange={(event) => {
+                        const id = event.target.value;
+                        applyConfig((previous) => {
+                          if (!id) return { ...previous, activeViewId: null };
+                          const view = previous.savedViews.find((item) => item.id === id);
+                          if (!view) return previous;
+                          return { ...previous, ...view.config, savedViews: previous.savedViews, activeViewId: view.id };
+                        });
+                      }}
+                    >
+                      <option value="">{t('baseSavedViews')}</option>
+                      {config.savedViews.map((view) => (
+                        <option key={view.id} value={view.id}>
+                          {view.name}
+                        </option>
+                      ))}
+                    </select>
+                    {config.activeViewId ? (
+                      <button
+                        type="button"
+                        aria-label={t('baseRemove')}
+                        title={t('baseRemove')}
+                        onClick={() =>
+                          applyConfig((previous) => ({
+                            ...previous,
+                            savedViews: previous.savedViews.filter((view) => view.id !== previous.activeViewId),
+                            activeViewId: null,
+                          }))
+                        }
+                        className="rounded-md p-1.5 text-muted hover:bg-danger-soft hover:text-danger"
+                      >
+                        <X className="h-3.5 w-3.5" aria-hidden />
+                      </button>
+                    ) : null}
+                  </>
+                ) : null}
+                <input
+                  value={viewName}
+                  onChange={(event) => setViewName(event.target.value)}
+                  placeholder={t('baseSavedViewName')}
+                  aria-label={t('baseSavedViewName')}
+                  className="h-8 w-36 rounded-lg border border-line bg-surface px-2 text-[11px] text-ink outline-none focus:border-primary"
+                />
+                <Button
+                  variant="soft"
+                  size="sm"
+                  onClick={() => {
+                    const id = crypto.randomUUID();
+                    const name = viewName.trim() || t('baseSavedViewDefault', { n: config.savedViews.length + 1 });
+                    const { savedViews: _saved, activeViewId: _active, ...portion } = config;
+                    applyConfig((previous) => ({
+                      ...previous,
+                      savedViews: [...previous.savedViews, { id, name, config: portion }].slice(-20),
+                      activeViewId: id,
+                    }));
+                    setViewName('');
+                  }}
+                >
+                  <Save className="h-3.5 w-3.5" aria-hidden />
+                  {t('baseSaveView')}
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    const header = visibleColumns.map((key) => columnLabel(key, definitions, t));
+                    const escape = (value: string) => `"${value.replace(/"/g, '""')}"`;
+                    const lines = rows.map((row) =>
+                      visibleColumns
+                        .map((key) => escape(formatValueForKey(row, key, definitions, locale, calendar, t)))
+                        .join(','),
+                    );
+                    const csv = `\uFEFF${[header.map(escape).join(','), ...lines].join('\r\n')}`;
+                    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+                    const url = URL.createObjectURL(blob);
+                    const link = document.createElement('a');
+                    link.href = url;
+                    link.download = `${(base?.name || 'base').replace(/[\\/:*?"<>|]+/g, '-')}.csv`;
+                    link.click();
+                    URL.revokeObjectURL(url);
+                  }}
+                >
+                  <Download className="h-3.5 w-3.5" aria-hidden />
+                  {t('baseCsvExport')}
+                </Button>
               </div>
 
               {/* View options */}
@@ -845,6 +984,62 @@ export function BasesWorkspace({ open, onOpenChange }: BasesWorkspaceProps) {
                         {t('baseIncludeSubfolders')}
                       </label>
                     ) : null}
+                  </div>
+
+                  {/* Group by */}
+                  <div className="flex flex-wrap items-end gap-2">
+                    <div className="min-w-[170px]">
+                      <label className="mb-1 block text-[11px] font-semibold text-muted" htmlFor="base-group-by">
+                        {t('baseGroupBy')}
+                      </label>
+                      <select
+                        id="base-group-by"
+                        className={selectClass}
+                        value={config.groupBy}
+                        onChange={(event) =>
+                          applyConfig((previous) => ({ ...previous, groupBy: event.target.value }))
+                        }
+                      >
+                        <option value="none">{t('baseGroupNone')}</option>
+                        {filterKeyOptions.map((key) => (
+                          <option key={key} value={key}>
+                            {columnLabel(key, definitions, t)}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="min-w-[220px] flex-1">
+                      <span className="mb-1 block text-[11px] font-semibold text-muted">{t('baseSummaries')}</span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {visibleColumns.map((key) => (
+                          <label key={key} className="flex items-center gap-1 rounded-lg border border-line bg-surface px-1.5 py-1 text-[10px] text-muted">
+                            <span className="max-w-[90px] truncate">{columnLabel(key, definitions, t)}</span>
+                            <select
+                              aria-label={`${t('baseSummaries')} ${columnLabel(key, definitions, t)}`}
+                              className="bg-transparent text-[10px] text-ink outline-none"
+                              value={config.summaries[key] ?? ''}
+                              onChange={(event) => {
+                                const value = event.target.value;
+                                applyConfig((previous) => {
+                                  const summaries = { ...previous.summaries };
+                                  if (!value) delete summaries[key];
+                                  else summaries[key] = value as BaseConfigDTO['summaries'][string];
+                                  return { ...previous, summaries };
+                                });
+                              }}
+                            >
+                              <option value="">{t('baseSummaryNone')}</option>
+                              <option value="count">{t('baseSummaryCount')}</option>
+                              <option value="filled">{t('baseSummaryFilled')}</option>
+                              <option value="sum">{t('baseSummarySum')}</option>
+                              <option value="avg">{t('baseSummaryAvg')}</option>
+                              <option value="min">{t('baseSummaryMin')}</option>
+                              <option value="max">{t('baseSummaryMax')}</option>
+                            </select>
+                          </label>
+                        ))}
+                      </div>
+                    </div>
                   </div>
 
                   {/* Filters */}
@@ -1298,16 +1493,43 @@ export function BasesWorkspace({ open, onOpenChange }: BasesWorkspaceProps) {
                         </tr>
                       </thead>
                       <tbody>
-                        {rows.map((row) => (
-                          <tr key={row.id} className="border-b border-line last:border-b-0 hover:bg-surface-2/40">
+                        {groupedRows.map((group) => (
+                          <Fragment key={group.key || '__all__'}>
+                            {groupBy !== 'none' ? (
+                              <tr className="border-b border-line bg-surface-2/60">
+                                <td colSpan={visibleColumns.length} className="px-2 py-1.5 text-[11px] font-bold text-primary-strong">
+                                  {group.key} <span className="font-normal text-muted">· {group.rows.length}</span>
+                                </td>
+                              </tr>
+                            ) : null}
+                            {group.rows.map((row) => (
+                              <tr key={row.id} className="border-b border-line last:border-b-0 hover:bg-surface-2/40">
+                                {visibleColumns.map((key) => (
+                                  <td key={key} className="border-s border-line px-1.5 py-1 align-top first:border-s-0">
+                                    {renderCell(row, key)}
+                                  </td>
+                                ))}
+                              </tr>
+                            ))}
+                          </Fragment>
+                        ))}
+                      </tbody>
+                      {visibleColumns.some((key) => config.summaries[key]) ? (
+                        <tfoot className="sticky bottom-0 bg-surface-2">
+                          <tr>
                             {visibleColumns.map((key) => (
-                              <td key={key} className="border-s border-line px-1.5 py-1 align-top first:border-s-0">
-                                {renderCell(row, key)}
+                              <td key={key} className="border-t border-s border-line px-2 py-1.5 text-[11px] font-semibold text-ink first:border-s-0">
+                                {config.summaries[key] ? (
+                                  <span className="block truncate">
+                                    <span className="me-1 text-[10px] font-normal text-muted">{t(`baseSummary${config.summaries[key][0].toUpperCase()}${config.summaries[key].slice(1)}` as never)}</span>
+                                    {summarize(key)}
+                                  </span>
+                                ) : null}
                               </td>
                             ))}
                           </tr>
-                        ))}
-                      </tbody>
+                        </tfoot>
+                      ) : null}
                     </table>
                   )
                 ) : config.view === 'cards' ? (
@@ -1363,6 +1585,80 @@ export function BasesWorkspace({ open, onOpenChange }: BasesWorkspaceProps) {
                         </li>
                       ))}
                     </ul>
+                  )
+                ) : config.view === 'gallery' ? (
+                  rows.length === 0 ? (
+                    <p className="p-6 text-center text-xs text-muted">{t('baseNoRows')}</p>
+                  ) : (
+                    <div className="grid gap-3 p-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                      {rows.map((row) => (
+                        <button
+                          key={row.id}
+                          type="button"
+                          onClick={() => openNote(row.id)}
+                          className="group overflow-hidden rounded-xl border border-line bg-surface text-start shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
+                        >
+                          <div className="flex h-28 items-center justify-center bg-gradient-to-br from-primary-soft via-surface-2 to-surface">
+                            {row.coverUrl ? (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img src={row.coverUrl} alt={row.title || t('untitled')} className="h-full w-full object-cover" loading="lazy" />
+                            ) : (
+                              <Images className="h-6 w-6 text-primary/50" aria-hidden />
+                            )}
+                          </div>
+                          <div className="p-2.5">
+                            <p className="truncate text-[13px] font-bold text-ink group-hover:text-primary-strong">{row.title || t('untitled')}</p>
+                            <p className="mt-0.5 truncate text-[11px] text-muted">{row.folderPath.join(' / ')}</p>
+                            {row.tags.length > 0 ? (
+                              <div className="mt-1.5 flex flex-wrap gap-1">
+                                {row.tags.slice(0, 3).map((tag) => (
+                                  <span key={tag.id} className="rounded-full px-1.5 py-0.5 text-[10px] font-medium" style={{ backgroundColor: `${tag.color}22`, color: tag.color }}>
+                                    {tag.name}
+                                  </span>
+                                ))}
+                              </div>
+                            ) : null}
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  )
+                ) : config.view === 'board' ? (
+                  rows.length === 0 ? (
+                    <p className="p-6 text-center text-xs text-muted">{t('baseNoRows')}</p>
+                  ) : (
+                    <div className="flex gap-3 p-3">
+                      {groupedRows.map((group) => (
+                        <div key={group.key || '__all__'} className="flex w-64 shrink-0 flex-col rounded-xl bg-surface-2/50 p-2">
+                          <div className="mb-2 flex items-center justify-between px-1">
+                            <span className="truncate text-[12px] font-bold text-ink">{group.key || t('baseGroupNone')}</span>
+                            <span className="rounded-full bg-surface px-1.5 py-0.5 text-[10px] text-muted">{group.rows.length}</span>
+                          </div>
+                          <div className="space-y-2">
+                            {group.rows.map((row) => (
+                              <button
+                                key={row.id}
+                                type="button"
+                                onClick={() => openNote(row.id)}
+                                className="block w-full rounded-lg border border-line bg-surface p-2.5 text-start shadow-sm transition hover:border-primary/40 hover:shadow"
+                              >
+                                <p className="line-clamp-2 text-[12px] font-semibold leading-5 text-ink">{row.title || t('untitled')}</p>
+                                <p className="mt-1 truncate text-[10px] text-muted">{row.folderPath.join(' / ')}</p>
+                                {row.tags.length > 0 ? (
+                                  <div className="mt-1.5 flex flex-wrap gap-1">
+                                    {row.tags.slice(0, 2).map((tag) => (
+                                      <span key={tag.id} className="rounded-full px-1.5 py-0.5 text-[10px] font-medium" style={{ backgroundColor: `${tag.color}22`, color: tag.color }}>
+                                        {tag.name}
+                                      </span>
+                                    ))}
+                                  </div>
+                                ) : null}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
                   )
                 ) : calendarCells ? (
                   <div className="p-3">

@@ -1,5 +1,6 @@
 import type { Locale } from '@/lib/types';
 import { stage2Dictionaries } from '@/lib/i18n-stage2';
+import { stage3Dictionaries } from '@/lib/i18n-stage3';
 
 const fa = {
   appName: 'نگار',
@@ -338,7 +339,10 @@ const fa = {
   'err.NOT_INITIALIZED': 'فضای کاری هنوز آماده نشده است.',
 } as const;
 
-export type TranslationKey = keyof typeof fa | keyof (typeof stage2Dictionaries)['fa'];
+export type TranslationKey =
+  | keyof typeof fa
+  | keyof (typeof stage2Dictionaries)['fa']
+  | keyof (typeof stage3Dictionaries)['fa'];
 
 const en: Record<keyof typeof fa, string> = {
   appName: 'Negar',
@@ -678,8 +682,8 @@ const en: Record<keyof typeof fa, string> = {
 };
 
 export const translations: Record<Locale, Record<TranslationKey, string>> = {
-  fa: { ...fa, ...stage2Dictionaries.fa },
-  en: { ...en, ...stage2Dictionaries.en },
+  fa: { ...fa, ...stage2Dictionaries.fa, ...stage3Dictionaries.fa },
+  en: { ...en, ...stage2Dictionaries.en, ...stage3Dictionaries.en },
 };
 
 export type Translate = (key: TranslationKey, vars?: Record<string, string | number>) => string;

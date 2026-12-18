@@ -2,12 +2,17 @@
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import {
+  Bell,
+  Bookmark,
   CalendarClock,
   CalendarDays,
   CalendarPlus,
   Check,
   Clock3,
   Download,
+  FileCode2,
+  Link2,
+  Printer,
   Eye,
   FileDown,
   FileText,
@@ -44,6 +49,7 @@ import { useWorkspaceStore } from '@/stores/workspace-store';
 import type { TranslationKey } from '@/lib/i18n';
 import type {
   AttachmentDTO,
+  BacklinkDTO,
   NoteDetailDTO,
   NotePropertyDTO,
   NoteVersionDTO,
@@ -1163,7 +1169,13 @@ export function InfoPanel({ noteId }: InfoPanelProps) {
   const [versionsOpen, setVersionsOpen] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [deleteAttachmentTarget, setDeleteAttachmentTarget] = useState<AttachmentDTO | null>(null);
-  const [exporting, setExporting] = useState<'md' | 'docx' | 'pdf' | null>(null);
+  const [exporting, setExporting] = useState<'md' | 'docx' | 'pdf' | 'html' | null>(null);
+  const [backlinks, setBacklinks] = useState<BacklinkDTO[]>([]);
+  const [backlinksLoading, setBacklinksLoading] = useState(false);
+  const [iconDraft, setIconDraft] = useState('');
+  const [remindDraft, setRemindDraft] = useState('');
+  const [metaBusy, setMetaBusy] = useState(false);
+  const coverInputRef = useRef<HTMLInputElement>(null);
   const [previewAttachment, setPreviewAttachment] = useState<AttachmentDTO | null>(null);
   const [removingDefId, setRemovingDefId] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -1177,6 +1189,86 @@ export function InfoPanel({ noteId }: InfoPanelProps) {
     setVersionsOpen(false);
     setDeleteAttachmentTarget(null);
   }, [noteId]);
+
+  useEffect(() => {
+    setIconDraft(detail?.icon ?? '');
+    if (detail?.remindAt) {
+      const date = new Date(detail.remindAt);
+      if (!Number.isNaN(date.getTime())) {
+        const offset = date.getTimezoneOffset();
+        setRemindDraft(new Date(date.getTime() - offset * 60_000).toISOString().slice(0, 16));
+      } else setRemindDraft('');
+    } else setRemindDraft('');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [noteId, detail?.icon, detail?.remindAt]);
+
+  useEffect(() => {
+    if (!detail) return;
+    let cancelled = false;
+    setBacklinksLoading(true);
+    apiFetch<{ backlinks: BacklinkDTO[] }>(`/api/notes/${noteId}/backlinks`)
+      .then(({ backlinks: rows }) => {
+        if (!cancelled) setBacklinks(rows);
+      })
+      .catch(() => {
+        if (!cancelled) setBacklinks([]);
+      })
+      .finally(() => {
+        if (!cancelled) setBacklinksLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [noteId, detail?.updatedAt]);
+
+  const patchMeta = async (patch: { icon?: string | null; coverUrl?: string | null; remindAt?: string | null }) => {
+    if (metaBusy) return;
+    setMetaBusy(true);
+    try {
+      const result = await apiFetch<{
+        icon: string | null;
+        coverUrl: string | null;
+        remindAt: string | null;
+      }>(`/api/notes/${noteId}/meta`, { method: 'PATCH', body: patch });
+      patchDetail({ icon: result.icon, coverUrl: result.coverUrl, remindAt: result.remindAt });
+      await refresh();
+    } catch (error) {
+      toast.error(errorMessage(error, locale));
+    } finally {
+      setMetaBusy(false);
+    }
+  };
+
+  const uploadCover = async (file: File | undefined) => {
+    if (!file) return;
+    const maxBytes = Math.max(1, Number(process.env.NEXT_PUBLIC_MAX_UPLOAD_MB || 10)) * 1024 * 1024;
+    if (file.size > maxBytes) {
+      toast.error(t('err.FILE_TOO_LARGE'));
+      return;
+    }
+    setMetaBusy(true);
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      const { attachment } = await apiFetch<{ attachment: AttachmentDTO }>(`/api/notes/${noteId}/attachments`, {
+        method: 'POST',
+        formData,
+      });
+      const current = useNoteCacheStore.getState().details[noteId]?.attachments ?? [];
+      patchDetail({ attachments: [...current, attachment] });
+      const result = await apiFetch<{ icon: string | null; coverUrl: string | null; remindAt: string | null }>(
+        `/api/notes/${noteId}/meta`,
+        { method: 'PATCH', body: { coverUrl: attachment.url } },
+      );
+      patchDetail({ coverUrl: result.coverUrl });
+      await refresh();
+    } catch (error) {
+      toast.error(errorMessage(error, locale));
+    } finally {
+      setMetaBusy(false);
+      if (coverInputRef.current) coverInputRef.current.value = '';
+    }
+  };
 
   const patchDetail = (patch: Partial<NoteDetailDTO>) => {
     useNoteCacheStore.getState().patchDetail(noteId, patch);
@@ -1315,7 +1407,7 @@ export function InfoPanel({ noteId }: InfoPanelProps) {
 
   const path = folderPathNames(folders, detail.folderId);
   const properties = detail.properties;
-  const handleExport = async (format: 'md' | 'docx' | 'pdf') => {
+  const handleExport = async (format: 'md' | 'docx' | 'pdf' | 'html') => {
     if (exporting) return;
     setExporting(format);
     try {
@@ -1352,7 +1444,7 @@ export function InfoPanel({ noteId }: InfoPanelProps) {
         return;
       }
       const warningsHeader = response.headers.get('X-Export-Warnings');
-      const fallbackName = format === 'md' ? 'note.md' : format === 'docx' ? 'note.docx' : 'note.pdf';
+      const fallbackName = format === 'md' ? 'note.md' : format === 'docx' ? 'note.docx' : format === 'html' ? 'note.html' : 'note.pdf';
       const fileName = exportFileName(response.headers.get('Content-Disposition'), fallbackName);
       const blob = await response.blob();
       saveBlob(blob, fileName);
@@ -1437,6 +1529,96 @@ export function InfoPanel({ noteId }: InfoPanelProps) {
               </div>
             ) : null}
           </section>
+
+          {/* Appearance and reminder */}
+          <Section title={t('noteAppearance')} icon={<ImageIcon className="h-3.5 w-3.5" aria-hidden />}>
+            <div className="space-y-2.5">
+              <div className="flex items-center gap-2">
+                <input
+                  value={iconDraft}
+                  onChange={(event) => setIconDraft(event.target.value.slice(0, 16))}
+                  onBlur={() => {
+                    const next = iconDraft.trim() || null;
+                    if ((detail.icon ?? null) !== next) void patchMeta({ icon: next });
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') event.currentTarget.blur();
+                  }}
+                  placeholder={t('noteIconPlaceholder')}
+                  aria-label={t('noteIcon')}
+                  maxLength={16}
+                  className={cn(inputClass, 'h-8.5 w-24 text-center text-base')}
+                />
+                <span className="text-[11px] text-muted">{t('noteIcon')}</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <input
+                  ref={coverInputRef}
+                  type="file"
+                  accept="image/*"
+                  className="sr-only"
+                  onChange={(event) => void uploadCover(event.target.files?.[0])}
+                />
+                <Button variant="secondary" size="sm" className="text-[11px]" loading={metaBusy} onClick={() => coverInputRef.current?.click()}>
+                  <ImagePlus className="h-3.5 w-3.5 text-primary" aria-hidden />
+                  {t('noteCoverUpload')}
+                </Button>
+                {detail.coverUrl ? (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="text-[11px] text-danger hover:bg-danger-soft"
+                    disabled={metaBusy}
+                    onClick={() => void patchMeta({ coverUrl: null })}
+                  >
+                    {t('noteCoverRemove')}
+                  </Button>
+                ) : null}
+              </div>
+              {detail.coverUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={detail.coverUrl} alt={t('noteCover')} className="aspect-[16/7] w-full rounded-xl border border-line object-cover" />
+              ) : null}
+              <div className="rounded-xl border border-line bg-surface-2/40 p-2.5">
+                <p className="mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold text-ink">
+                  <Bell className="h-3.5 w-3.5 text-primary" aria-hidden />
+                  {t('noteReminder')}
+                </p>
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="datetime-local"
+                    value={remindDraft}
+                    onChange={(event) => setRemindDraft(event.target.value)}
+                    aria-label={t('noteReminder')}
+                    className={cn(inputClass, 'h-8.5 text-[11px]')}
+                  />
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    className="shrink-0 text-[10px]"
+                    disabled={metaBusy || !remindDraft}
+                    onClick={() => {
+                      const date = new Date(remindDraft);
+                      if (Number.isNaN(date.getTime())) return;
+                      void patchMeta({ remindAt: date.toISOString() }).then(() => toast.success(t('noteReminderSaved')));
+                    }}
+                  >
+                    {t('noteReminderSet')}
+                  </Button>
+                </div>
+                {detail.remindAt ? (
+                  <button
+                    type="button"
+                    disabled={metaBusy}
+                    onClick={() => void patchMeta({ remindAt: null })}
+                    className="mt-1.5 text-[10px] font-medium text-danger hover:underline disabled:opacity-50"
+                  >
+                    {t('noteReminderClear')}
+                  </button>
+                ) : null}
+              </div>
+            </div>
+          </Section>
 
           {/* Tags */}
           <Section
@@ -1733,6 +1915,36 @@ export function InfoPanel({ noteId }: InfoPanelProps) {
             </Button>
           </Section>
 
+          {/* Backlinks */}
+          <Section title={t('backlinksTitle')} icon={<Link2 className="h-3.5 w-3.5" aria-hidden />}>
+            {backlinksLoading ? (
+              <p className="text-[11px] text-muted">{t('backlinksLoading')}</p>
+            ) : backlinks.length === 0 ? (
+              <p className="text-[11px] leading-5 text-muted">{t('backlinksEmpty')}</p>
+            ) : (
+              <div className="space-y-1.5">
+                {backlinks.map((item) => (
+                  <button
+                    key={item.noteId}
+                    type="button"
+                    onClick={() => {
+                      useUiStore.getState().openNote(item.noteId);
+                      useUiStore.getState().setMobilePanel('none');
+                    }}
+                    className="flex w-full items-start gap-2 rounded-xl border border-line bg-surface-2/40 px-2.5 py-2 text-start transition hover:border-primary/40 hover:bg-primary-soft/40"
+                  >
+                    <Bookmark className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" aria-hidden />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-xs font-semibold text-ink">{item.title || t('untitled')}</span>
+                      <span className="mt-0.5 line-clamp-2 block text-[10px] leading-4 text-muted">{item.snippet}</span>
+                      <span className="mt-0.5 block truncate text-[9px] text-muted/80">{item.folderPath.join(' / ')}</span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </Section>
+
           {/* Export & history */}
           <section className="space-y-2 px-4 py-4">
             <p className="px-1 text-[10px] font-semibold uppercase tracking-wide text-muted">{t('infoExport')}</p>
@@ -1760,16 +1972,58 @@ export function InfoPanel({ noteId }: InfoPanelProps) {
                 {t('infoExportPdf')}
               </Button>
             </div>
+            <div className="grid grid-cols-2 gap-2">
+              <Button
+                variant="secondary"
+                size="sm"
+                className="w-full text-[11px]"
+                onClick={() => void handleExport('md')}
+                loading={exporting === 'md'}
+                disabled={exporting !== null}
+              >
+                {exporting === 'md' ? null : <Download className="h-3.5 w-3.5 text-primary" aria-hidden />}
+                {t('infoExportMarkdown')}
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                className="w-full text-[11px]"
+                onClick={() => void handleExport('html')}
+                loading={exporting === 'html'}
+                disabled={exporting !== null}
+              >
+                {exporting === 'html' ? null : <FileCode2 className="h-3.5 w-3.5 text-primary" aria-hidden />}
+                {t('exportHtml')}
+              </Button>
+            </div>
             <Button
               variant="secondary"
               size="sm"
               className="w-full text-[11px]"
-              onClick={() => void handleExport('md')}
-              loading={exporting === 'md'}
               disabled={exporting !== null}
+              onClick={() => {
+                let done = false;
+                const go = () => {
+                  if (done) return;
+                  done = true;
+                  window.print();
+                };
+                const timer = window.setTimeout(go, 900);
+                window.dispatchEvent(
+                  new CustomEvent('negar:flush-note', {
+                    detail: {
+                      noteId: detail.id,
+                      done: () => {
+                        window.clearTimeout(timer);
+                        go();
+                      },
+                    },
+                  }),
+                );
+              }}
             >
-              {exporting === 'md' ? null : <Download className="h-3.5 w-3.5 text-primary" aria-hidden />}
-              {t('infoExportMarkdown')}
+              <Printer className="h-3.5 w-3.5 text-primary" aria-hidden />
+              {t('printNote')}
             </Button>
             <Button variant="secondary" size="md" className="w-full text-xs" onClick={() => setVersionsOpen(true)}>
               <History className="h-3.5 w-3.5 text-primary" aria-hidden />

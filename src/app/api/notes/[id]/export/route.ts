@@ -13,8 +13,8 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
     const noteId = parseOrThrow(uuidSchema, id);
     const url = new URL(request.url);
     const formatParam = (url.searchParams.get('format') || 'md').toLowerCase();
-    if (formatParam !== 'md' && formatParam !== 'docx' && formatParam !== 'pdf') {
-      throw new AppError('VALIDATION_ERROR', 'format must be md, docx or pdf', 422);
+    if (formatParam !== 'md' && formatParam !== 'docx' && formatParam !== 'pdf' && formatParam !== 'html') {
+      throw new AppError('VALIDATION_ERROR', 'format must be md, docx, pdf or html', 422);
     }
     const ctx = await getDefaultContext();
     const { buffer, fileName, contentType, warnings } = await exportNote(ctx, noteId, formatParam as ExportFormat);

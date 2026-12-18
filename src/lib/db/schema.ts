@@ -157,6 +157,9 @@ export const notes = pgTable(
     contentMarkdown: text('content_markdown').notNull().default(''),
     pinned: boolean('pinned').notNull().default(false),
     favorite: boolean('favorite').notNull().default(false),
+    icon: text('icon'),
+    coverUrl: text('cover_url'),
+    remindAt: timestamp('remind_at', { withTimezone: true }),
     sortOrder: integer('sort_order').notNull().default(1000),
     version: integer('version').notNull().default(1),
     createdById: uuid('created_by_id').references(() => users.id, { onDelete: 'set null' }),
@@ -170,6 +173,7 @@ export const notes = pgTable(
     index('notes_folder_idx').on(table.folderId),
     index('notes_updated_idx').on(table.workspaceId, table.updatedAt),
     index('notes_deleted_idx').on(table.workspaceId, table.deletedAt),
+    index('notes_remind_idx').on(table.workspaceId, table.remindAt),
   ],
 );
 
@@ -410,6 +414,51 @@ export const canvasAssets = pgTable(
 );
 
 /* -------------------------------------------------------------------------- */
+/*                      Templates and saved searches                          */
+/* -------------------------------------------------------------------------- */
+
+export const noteTemplates = pgTable(
+  'note_templates',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    description: text('description').notNull().default(''),
+    contentJson: jsonb('content_json').$type<Record<string, unknown>>().notNull().default({}),
+    contentHtml: text('content_html').notNull().default(''),
+    contentMarkdown: text('content_markdown').notNull().default(''),
+    isDailyDefault: boolean('is_daily_default').notNull().default(false),
+    createdById: uuid('created_by_id').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [uniqueIndex('note_templates_workspace_name_idx').on(table.workspaceId, table.name)],
+);
+
+export const savedSearches = pgTable(
+  'saved_searches',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    params: jsonb('params').$type<Record<string, unknown>>().notNull().default({}),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('saved_searches_workspace_user_name_idx').on(table.workspaceId, table.userId, table.name),
+    index('saved_searches_workspace_idx').on(table.workspaceId, table.userId),
+  ],
+);
+
+/* -------------------------------------------------------------------------- */
 /*                              Inferred types                                */
 /* -------------------------------------------------------------------------- */
 
@@ -428,3 +477,5 @@ export type TrashItemRow = typeof trashItems.$inferSelect;
 export type BaseRow = typeof bases.$inferSelect;
 export type CanvasRow = typeof canvases.$inferSelect;
 export type CanvasAssetRow = typeof canvasAssets.$inferSelect;
+export type NoteTemplateRow = typeof noteTemplates.$inferSelect;
+export type SavedSearchRow = typeof savedSearches.$inferSelect;

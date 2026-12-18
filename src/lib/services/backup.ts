@@ -163,6 +163,9 @@ export async function createBackup(ctx: RoleContext): Promise<BackupFile> {
       contentMarkdown: row.contentMarkdown,
       pinned: row.pinned,
       favorite: row.favorite,
+      icon: row.icon,
+      coverUrl: row.coverUrl,
+      remindAt: row.remindAt ? iso(row.remindAt) : null,
       sortOrder: row.sortOrder,
       version: row.version,
       deletedAt: row.deletedAt ? iso(row.deletedAt) : null,
@@ -315,6 +318,77 @@ export async function importMarkdownNote(
     });
     return buildNoteDetail(tx, ctx, row);
   });
+}
+
+/**
+ * Creates or reuses a folder for each path segment of an imported archive.
+ * Imported folders are created inside the workspace Inbox so they never overwrite
+ * existing structural folders.
+ */
+async function resolveImportFolder(ctx: RoleContext, segments: string[]): Promise<string> {
+  const inbox = await ensureInboxFolder(db, ctx.workspaceId, ctx.locale);
+  let parentId = inbox.id;
+  for (const raw of segments) {
+    const name = raw.trim().slice(0, 120);
+    if (!name) continue;
+    const [existing] = await db
+      .select({ id: folders.id })
+      .from(folders)
+      .where(
+        and(
+          eq(folders.workspaceId, ctx.workspaceId),
+          eq(folders.parentId, parentId),
+          eq(folders.name, name),
+          isNull(folders.deletedAt),
+        ),
+      )
+      .limit(1);
+    if (existing) {
+      parentId = existing.id;
+      continue;
+    }
+    const sortOrder = await nextSortOrder(db, ctx.workspaceId, parentId);
+    const [created] = await db
+      .insert(folders)
+      .values({ workspaceId: ctx.workspaceId, parentId, name, sortOrder })
+      .returning({ id: folders.id });
+    parentId = created.id;
+  }
+  return parentId;
+}
+
+export async function importMarkdownBatch(
+  ctx: RoleContext,
+  entries: Array<{
+    path?: string;
+    title: string;
+    contentJson: Record<string, unknown>;
+    contentHtml: string;
+  }>,
+  preserveFolders = true,
+): Promise<{ imported: number; folderId: string | null }> {
+  let lastFolderId: string | null = null;
+  let imported = 0;
+  for (const entry of entries) {
+    const segments = preserveFolders && entry.path
+      ? entry.path
+          .replace(/\\/g, '/')
+          .split('/')
+          .slice(0, -1)
+          .map((part) => part.trim())
+          .filter((part) => part && part !== '.' && part !== '..')
+      : [];
+    const folderId = await resolveImportFolder(ctx, segments);
+    await importMarkdownNote(ctx, {
+      title: entry.title,
+      folderId,
+      contentJson: entry.contentJson,
+      contentHtml: entry.contentHtml,
+    });
+    lastFolderId = folderId;
+    imported += 1;
+  }
+  return { imported, folderId: lastFolderId };
 }
 
 export { restoreBackup } from './backup-restore';

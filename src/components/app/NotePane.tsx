@@ -11,6 +11,7 @@ import {
   ChevronLeft,
   ChevronRight,
   FileCode2,
+  List,
   Loader2,
   PencilLine,
   Pin,
@@ -88,6 +89,8 @@ export function NotePane({ noteId, active }: NotePaneProps) {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [dialog, setDialog] = useState<EditorDialogKind | null>(null);
   const [editorInstance, setEditorInstance] = useState<Editor | null>(null);
+  const [tocOpen, setTocOpen] = useState(false);
+  const [tocItems, setTocItems] = useState<Array<{ level: number; text: string; pos: number }>>([]);
 
   const editorRef = useRef<Editor | null>(null);
   const noteRef = useRef<NoteDetailDTO | null>(null);
@@ -154,6 +157,9 @@ export function NotePane({ noteId, active }: NotePaneProps) {
         updatedAt: incoming.updatedAt,
         pinned: incoming.pinned,
         favorite: incoming.favorite,
+        icon: incoming.icon ?? null,
+        coverUrl: incoming.coverUrl ?? null,
+        remindAt: incoming.remindAt ?? null,
         dailyDate: incoming.dailyDate,
         folderId: incoming.folderId,
       });
@@ -489,6 +495,40 @@ export function NotePane({ noteId, active }: NotePaneProps) {
     setEditorInstance(editor);
   }, []);
 
+  const collectToc = useCallback(() => {
+    const editor = editorRef.current;
+    if (!editor) return [];
+    const items: Array<{ level: number; text: string; pos: number }> = [];
+    editor.state.doc.descendants((node, pos) => {
+      if (node.type.name === 'heading') {
+        const text = node.textContent.trim();
+        if (text) items.push({ level: Number(node.attrs.level ?? 1), text, pos });
+      }
+    });
+    return items;
+  }, []);
+
+  useEffect(() => {
+    if (!tocOpen || !editorInstance) return;
+    setTocItems(collectToc());
+    const refresh = () => setTocItems(collectToc());
+    editorInstance.on('update', refresh);
+    return () => {
+      editorInstance.off('update', refresh);
+    };
+  }, [tocOpen, editorInstance, collectToc]);
+
+  const goToHeading = (pos: number) => {
+    const editor = editorRef.current;
+    if (!editor) return;
+    try {
+      const dom = editor.view.nodeDOM(pos) as HTMLElement | null;
+      dom?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    } catch {
+      // Ignore outdated positions while the document is changing.
+    }
+  };
+
   const handleTitleChange = (value: string) => {
     titleRef.current = value;
     setTitle(value);
@@ -760,6 +800,10 @@ export function NotePane({ noteId, active }: NotePaneProps) {
     <div className="flex h-full min-h-0 flex-col bg-surface">
       {/* Header */}
       <div className="shrink-0 border-b border-line px-4 pt-3 sm:px-7">
+        {note.coverUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={note.coverUrl} alt={t('noteCover')} className="mb-2.5 h-28 w-full rounded-2xl object-cover sm:h-36" />
+        ) : null}
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
           <nav className="flex min-w-0 flex-1 items-center gap-1 text-[11px] text-muted" aria-label={t('infoLocation')}>
             {breadcrumb.map((name, index) => (
@@ -802,21 +846,25 @@ export function NotePane({ noteId, active }: NotePaneProps) {
         <div className="mt-2">
           {mode === 'read' ? (
             <h1 dir="auto" className="pb-1 text-2xl font-extrabold leading-[1.6] text-ink sm:text-[1.7rem]">
+              {note.icon ? <span className="me-1.5">{note.icon}</span> : null}
               {title || t('untitled')}
             </h1>
           ) : (
-            <input
-              dir="auto"
-              value={title}
-              onChange={(event) => handleTitleChange(event.target.value)}
-              placeholder={t('titlePlaceholder')}
-              aria-label={t('titlePlaceholder')}
-              className="w-full border-none bg-transparent px-0 pb-1 pt-0.5 text-2xl font-extrabold leading-[1.6] text-ink outline-none placeholder:font-semibold placeholder:text-muted/40 sm:text-[1.7rem]"
-            />
+            <div className="flex items-center gap-2">
+              {note.icon ? <span className="shrink-0 text-2xl leading-none sm:text-[1.7rem]">{note.icon}</span> : null}
+              <input
+                dir="auto"
+                value={title}
+                onChange={(event) => handleTitleChange(event.target.value)}
+                placeholder={t('titlePlaceholder')}
+                aria-label={t('titlePlaceholder')}
+                className="min-w-0 flex-1 border-none bg-transparent px-0 pb-1 pt-0.5 text-2xl font-extrabold leading-[1.6] text-ink outline-none placeholder:font-semibold placeholder:text-muted/40 sm:text-[1.7rem]"
+              />
+            </div>
           )}
         </div>
 
-        <div className="mt-1.5 flex flex-wrap items-center gap-2 pb-2.5">
+        <div className="no-print mt-1.5 flex flex-wrap items-center gap-2 pb-2.5">
           <div className="inline-flex rounded-xl bg-surface-2 p-1" role="group">
             {modeButton('edit', t('modeEdit'), <PencilLine className="h-3.5 w-3.5" aria-hidden />)}
             {modeButton('source', t('modeSource'), <FileCode2 className="h-3.5 w-3.5" aria-hidden />)}
@@ -824,6 +872,22 @@ export function NotePane({ noteId, active }: NotePaneProps) {
           </div>
 
           <div className="ms-auto flex items-center gap-1">
+            <Tip label={t('tocToggle')}>
+              <button
+                type="button"
+                onClick={() => {
+                  if (!tocOpen) setTocItems(collectToc());
+                  setTocOpen((value) => !value);
+                }}
+                aria-label={t('tocToggle')}
+                aria-pressed={tocOpen}
+                className={`flex h-8 w-8 items-center justify-center rounded-lg transition ${
+                  tocOpen ? 'bg-primary-soft text-primary-strong' : 'text-muted hover:bg-surface-2 hover:text-ink'
+                }`}
+              >
+                <List className="h-4 w-4" aria-hidden />
+              </button>
+            </Tip>
             <Tip label={note.pinned ? t('noteUnpin') : t('notePin')}>
               <button
                 type="button"
@@ -852,6 +916,29 @@ export function NotePane({ noteId, active }: NotePaneProps) {
             </Tip>
           </div>
         </div>
+
+        {tocOpen ? (
+          <div className="mb-2.5 rounded-2xl border border-line bg-surface-2/50 p-2">
+            <p className="px-1.5 pb-1 text-[10px] font-bold uppercase tracking-wide text-muted">{t('tocTitle')}</p>
+            {tocItems.length === 0 ? (
+              <p className="px-1.5 py-1.5 text-[11px] text-muted">{t('tocEmpty')}</p>
+            ) : (
+              <div className="scrollbar-thin max-h-40 space-y-0.5 overflow-y-auto">
+                {tocItems.map((item) => (
+                  <button
+                    key={`${item.pos}-${item.text}`}
+                    type="button"
+                    onClick={() => goToHeading(item.pos)}
+                    style={{ paddingInlineStart: `${Math.max(0, item.level - 1) * 12 + 6}px` }}
+                    className="block w-full truncate rounded-lg py-1 pe-2 text-start text-[12px] text-ink transition hover:bg-surface hover:text-primary-strong"
+                  >
+                    {item.text}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        ) : null}
 
         {/* Banners */}
         {draftBanner ? (

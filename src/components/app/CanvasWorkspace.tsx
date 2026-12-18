@@ -2,9 +2,17 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlignHorizontalJustifyCenter,
+  AlignHorizontalJustifyEnd,
+  AlignHorizontalJustifyStart,
+  AlignVerticalJustifyCenter,
+  AlignVerticalJustifyEnd,
+  AlignVerticalJustifyStart,
   Check,
+  Download,
   ExternalLink,
   FileText,
+  Group,
   Image as ImageIcon,
   Link2,
   Loader2,
@@ -13,6 +21,8 @@ import {
   Plus,
   Search,
   StickyNote,
+  MoveHorizontal,
+  MoveVertical,
   Trash2,
   Type,
   Workflow,
@@ -27,12 +37,14 @@ import { ApiError, apiFetch, errorMessage } from '@/lib/api-client';
 import { toast } from '@/stores/toast-store';
 import { useUiStore } from '@/stores/ui-store';
 import { useWorkspaceStore } from '@/stores/workspace-store';
+import { useNoteCacheStore } from '@/stores/note-cache-store';
 import type {
   CanvasAssetDTO,
   CanvasCardDTO,
   CanvasDTO,
   CanvasDataDTO,
   CanvasEdgeDTO,
+  CanvasGroupDTO,
   CanvasViewportDTO,
 } from '@/lib/types';
 
@@ -89,6 +101,9 @@ export function CanvasWorkspace({ open, onOpenChange }: CanvasWorkspaceProps) {
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [deleteConfirm, setDeleteConfirm] = useState(false);
   const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
+  const [multiSelected, setMultiSelected] = useState<string[]>([]);
+  const [cardQuery, setCardQuery] = useState('');
+  const noteDetails = useNoteCacheStore((state) => state.details);
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
   const [connectingFrom, setConnectingFrom] = useState<string | null>(null);
   const [notePickerOpen, setNotePickerOpen] = useState(false);
@@ -110,6 +125,24 @@ export function CanvasWorkspace({ open, onOpenChange }: CanvasWorkspaceProps) {
   const dragRef = useRef<{ mode: 'pan'; startX: number; startY: number; originX: number; originY: number } | null>(null);
 
   const notesById = useMemo(() => new Map(notes.map((note) => [note.id, note])), [notes]);
+
+  // Load note bodies for live previews on note cards that are not cached yet.
+  useEffect(() => {
+    if (!open) return;
+    const missing = data.cards
+      .filter((card) => card.type === 'note' && card.noteId && !useNoteCacheStore.getState().details[card.noteId])
+      .map((card) => card.noteId as string);
+    for (const noteId of Array.from(new Set(missing)).slice(0, 30)) {
+      void apiFetch<{ note: import('@/lib/types').NoteDetailDTO }>(`/api/notes/${noteId}`)
+        .then((result) => useNoteCacheStore.getState().setDetail(result.note))
+        .catch(() => undefined);
+    }
+  }, [data.cards, open]);
+
+  const selectedIds = useMemo(
+    () => Array.from(new Set([...(selectedCardId ? [selectedCardId] : []), ...multiSelected])).filter((id) => data.cards.some((card) => card.id === id)),
+    [data.cards, multiSelected, selectedCardId],
+  );
 
   /** Sends PATCH requests in order and reads the latest version at send time. */
   const patchCanvas = useCallback((id: string, body: Record<string, unknown>): Promise<CanvasDTO> => {
@@ -457,6 +490,7 @@ export function CanvasWorkspace({ open, onOpenChange }: CanvasWorkspaceProps) {
     };
     updateData((previous) => ({ ...previous, cards: [...previous.cards, next] }), true);
     setSelectedCardId(next.id);
+    setMultiSelected([]);
     setSelectedEdgeId(null);
     return next;
   };
@@ -481,7 +515,199 @@ export function CanvasWorkspace({ open, onOpenChange }: CanvasWorkspaceProps) {
       true,
     );
     setSelectedCardId((current) => (current === cardId ? null : current));
+    setMultiSelected((current) => current.filter((id) => id !== cardId));
     setConnectingFrom((current) => (current === cardId ? null : current));
+  };
+
+  const toggleMultiSelect = (cardId: string) => {
+    setMultiSelected((current) =>
+      current.includes(cardId) ? current.filter((id) => id !== cardId) : [...current, cardId],
+    );
+    setSelectedEdgeId(null);
+  };
+
+  const removeSelected = () => {
+    if (selectedIds.length === 0) return;
+    const ids = new Set(selectedIds);
+    updateData(
+      (previous) => ({
+        ...previous,
+        cards: previous.cards.filter((card) => !ids.has(card.id)),
+        edges: previous.edges.filter((edge) => !ids.has(edge.from) && !ids.has(edge.to)),
+      }),
+      true,
+    );
+    setSelectedCardId(null);
+    setMultiSelected([]);
+    setConnectingFrom((current) => (current && ids.has(current) ? null : current));
+  };
+
+  const alignSelected = (mode: 'left' | 'hcenter' | 'right' | 'top' | 'vcenter' | 'bottom') => {
+    const cards = dataRef.current.cards.filter((card) => selectedIds.includes(card.id));
+    if (cards.length < 2) return;
+    const minX = Math.min(...cards.map((card) => card.x));
+    const maxX = Math.max(...cards.map((card) => card.x + card.width));
+    const minY = Math.min(...cards.map((card) => card.y));
+    const maxY = Math.max(...cards.map((card) => card.y + card.height));
+    const cx = (minX + maxX) / 2;
+    const cy = (minY + maxY) / 2;
+    const ids = new Set(cards.map((card) => card.id));
+    updateData(
+      (previous) => ({
+        ...previous,
+        cards: previous.cards.map((card) => {
+          if (!ids.has(card.id)) return card;
+          if (mode === 'left') return { ...card, x: Math.round(minX) };
+          if (mode === 'right') return { ...card, x: Math.round(maxX - card.width) };
+          if (mode === 'hcenter') return { ...card, x: Math.round(cx - card.width / 2) };
+          if (mode === 'top') return { ...card, y: Math.round(minY) };
+          if (mode === 'bottom') return { ...card, y: Math.round(maxY - card.height) };
+          return { ...card, y: Math.round(cy - card.height / 2) };
+        }),
+      }),
+      true,
+    );
+  };
+
+  const distributeSelected = (axis: 'h' | 'v') => {
+    const cards = dataRef.current.cards.filter((card) => selectedIds.includes(card.id));
+    if (cards.length < 3) return;
+    const sorted = [...cards].sort((a, b) => (axis === 'h' ? a.x - b.x : a.y - b.y));
+    const first = sorted[0];
+    const last = sorted[sorted.length - 1];
+    const totalSize = sorted.reduce((sum, card) => sum + (axis === 'h' ? card.width : card.height), 0);
+    const span = axis === 'h' ? last.x + last.width - first.x : last.y + last.height - first.y;
+    const gap = (span - totalSize) / (sorted.length - 1);
+    let cursor = axis === 'h' ? first.x : first.y;
+    const positions = new Map<string, number>();
+    for (const card of sorted) {
+      positions.set(card.id, Math.round(cursor));
+      cursor += (axis === 'h' ? card.width : card.height) + gap;
+    }
+    updateData(
+      (previous) => ({
+        ...previous,
+        cards: previous.cards.map((card) => {
+          const pos = positions.get(card.id);
+          if (pos === undefined) return card;
+          return axis === 'h' ? { ...card, x: pos } : { ...card, y: pos };
+        }),
+      }),
+      true,
+    );
+  };
+
+  const addGroup = () => {
+    const selectedCards = dataRef.current.cards.filter((card) => selectedIds.includes(card.id));
+    const baseGroup: CanvasGroupDTO =
+      selectedCards.length > 0
+        ? {
+            id: newId('g'),
+            title: t('canvasGroupDefault'),
+            x: Math.min(...selectedCards.map((card) => card.x)) - 30,
+            y: Math.min(...selectedCards.map((card) => card.y)) - 44,
+            width: Math.max(...selectedCards.map((card) => card.x + card.width)) - Math.min(...selectedCards.map((card) => card.x)) + 60,
+            height: Math.max(...selectedCards.map((card) => card.y + card.height)) - Math.min(...selectedCards.map((card) => card.y)) + 74,
+            color: CARD_COLORS[Math.floor(Math.random() * CARD_COLORS.length)],
+          }
+        : {
+            id: newId('g'),
+            title: t('canvasGroupDefault'),
+            x: 40,
+            y: 40,
+            width: 420,
+            height: 300,
+            color: CARD_COLORS[2],
+          };
+    updateData((previous) => ({ ...previous, groups: [...(previous.groups ?? []), baseGroup] }), true);
+    setMultiSelected([]);
+  };
+
+  const removeGroup = (groupId: string) => {
+    updateData((previous) => ({ ...previous, groups: (previous.groups ?? []).filter((group) => group.id !== groupId) }), true);
+  };
+
+  const exportCanvas = (format: 'svg' | 'png') => {
+    const cards = dataRef.current.cards;
+    const edges = dataRef.current.edges;
+    if (cards.length === 0) return;
+    const pad = 40;
+    const minX = Math.min(...cards.map((card) => card.x)) - pad;
+    const minY = Math.min(...cards.map((card) => card.y)) - pad;
+    const maxX = Math.max(...cards.map((card) => card.x + card.width)) + pad;
+    const maxY = Math.max(...cards.map((card) => card.y + card.height)) + pad;
+    const width = Math.max(200, maxX - minX);
+    const height = Math.max(150, maxY - minY);
+    const escapeXml = (value: string) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    const byId = new Map(cards.map((card) => [card.id, card]));
+    const parts: string[] = [];
+    parts.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="${minX} ${minY} ${width} ${height}">`);
+    parts.push(`<rect x="${minX}" y="${minY}" width="${width}" height="${height}" fill="#f8fafc"/>`);
+    for (const group of dataRef.current.groups ?? []) {
+      parts.push(`<rect x="${group.x}" y="${group.y}" width="${group.width}" height="${group.height}" rx="18" fill="${group.color ?? '#7c3aed'}14" stroke="${group.color ?? '#7c3aed'}55" stroke-width="1.5"/>`);
+      parts.push(`<text x="${group.x + 14}" y="${group.y + 24}" font-family="sans-serif" font-size="13" font-weight="700" fill="${group.color ?? '#7c3aed'}">${escapeXml(group.title)}</text>`);
+    }
+    for (const edge of edges) {
+      const from = byId.get(edge.from);
+      const to = byId.get(edge.to);
+      if (!from || !to) continue;
+      parts.push(`<path d="${edgePath(from, to).d}" fill="none" stroke="#0f766e" stroke-width="2"/>`);
+    }
+    for (const card of cards) {
+      const accent = card.color ?? CARD_COLORS[0];
+      const title =
+        card.type === 'note'
+          ? notesById.get(card.noteId ?? '')?.title || 'Note'
+          : card.title || card.fileName || (card.type === 'text' ? card.text ?? '' : card.linkUrl ?? '');
+      parts.push(`<rect x="${card.x}" y="${card.y}" width="${card.width}" height="${card.height}" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>`);
+      parts.push(`<rect x="${card.x}" y="${card.y}" width="${card.width}" height="30" rx="12" fill="${accent}1a"/>`);
+      parts.push(`<text x="${card.x + 12}" y="${card.y + 20}" font-family="sans-serif" font-size="12" font-weight="700" fill="${accent}">${escapeXml((title || 'Card').slice(0, 60))}</text>`);
+      const body = card.type === 'text' ? card.text ?? '' : card.type === 'link' ? card.linkUrl ?? '' : card.type === 'note' ? (noteDetails[card.noteId ?? '']?.contentMarkdown ?? '') : card.fileName ?? '';
+      const lines = body.replace(/\s+/g, ' ').trim().slice(0, 180).match(/.{1,42}(\s|$)/g)?.slice(0, 5) ?? [];
+      lines.forEach((line, index) => {
+        parts.push(`<text x="${card.x + 12}" y="${card.y + 50 + index * 16}" font-family="sans-serif" font-size="11" fill="#475569">${escapeXml(line.trim())}</text>`);
+      });
+    }
+    parts.push('</svg>');
+    const svg = parts.join('');
+    const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
+    const baseName = (canvas?.title || 'canvas').replace(/[\\/:*?"<>|]+/g, '-');
+    if (format === 'svg') {
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `${baseName}.svg`;
+      link.click();
+      URL.revokeObjectURL(url);
+      toast.success(t('canvasExportedToast'));
+      return;
+    }
+    const image = new Image();
+    const url = URL.createObjectURL(blob);
+    image.onload = () => {
+      const scale = 2;
+      const surface = document.createElement('canvas');
+      surface.width = width * scale;
+      surface.height = height * scale;
+      const ctx = surface.getContext('2d');
+      if (ctx) {
+        ctx.scale(scale, scale);
+        ctx.drawImage(image, 0, 0, width, height);
+        surface.toBlob((png) => {
+          if (png) {
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(png);
+            link.download = `${baseName}.png`;
+            link.click();
+            URL.revokeObjectURL(link.href);
+            toast.success(t('canvasExportedToast'));
+          }
+        }, 'image/png');
+      }
+      URL.revokeObjectURL(url);
+    };
+    image.onerror = () => URL.revokeObjectURL(url);
+    image.src = url;
   };
 
   const removeEdge = (edgeId: string) => {
@@ -511,12 +737,20 @@ export function CanvasWorkspace({ open, onOpenChange }: CanvasWorkspaceProps) {
     event.stopPropagation();
     const target = event.target as HTMLElement;
     if (target.closest('button, input, textarea, a, [data-no-drag]')) return;
+    if (event.shiftKey) {
+      toggleMultiSelect(card.id);
+      return;
+    }
     setSelectedCardId(card.id);
     setSelectedEdgeId(null);
     const startX = event.clientX;
     const startY = event.clientY;
     const originX = card.x;
     const originY = card.y;
+    const movingIds = multiSelected.includes(card.id) ? selectedIds : [card.id];
+    const movingOrigins = dataRef.current.cards
+      .filter((item) => movingIds.includes(item.id))
+      .map((item) => ({ id: item.id, x: item.x, y: item.y }));
     const zoom = dataRef.current.viewport.zoom;
     let moved = false;
     const onMove = (moveEvent: PointerEvent) => {
@@ -524,7 +758,18 @@ export function CanvasWorkspace({ open, onOpenChange }: CanvasWorkspaceProps) {
       const dy = (moveEvent.clientY - startY) / zoom;
       if (!moved && Math.hypot(dx, dy) < 3) return;
       moved = true;
-      patchCard(card.id, { x: Math.round(originX + dx), y: Math.round(originY + dy) });
+      if (movingOrigins.length > 1) {
+        const origins = new Map(movingOrigins.map((item) => [item.id, item]));
+        updateData((previous) => ({
+          ...previous,
+          cards: previous.cards.map((item) => {
+            const origin = origins.get(item.id);
+            return origin ? { ...item, x: Math.round(origin.x + dx), y: Math.round(origin.y + dy) } : item;
+          }),
+        }));
+      } else {
+        patchCard(card.id, { x: Math.round(originX + dx), y: Math.round(originY + dy) });
+      }
     };
     const onUp = () => {
       window.removeEventListener('pointermove', onMove);
@@ -575,9 +820,21 @@ export function CanvasWorkspace({ open, onOpenChange }: CanvasWorkspaceProps) {
           setSelectedEdgeId(null);
         }
       } else if (event.key === 'Delete' || event.key === 'Backspace') {
-        if (selectedCardId) {
+        if (dataRef.current.cards.some((card) => selectedCardId === card.id) || multiSelected.length > 0) {
           event.preventDefault();
-          removeCard(selectedCardId);
+          if (multiSelected.length > 0 || selectedCardId) {
+            const ids = new Set([...(selectedCardId ? [selectedCardId] : []), ...multiSelected]);
+            updateData(
+              (previous) => ({
+                ...previous,
+                cards: previous.cards.filter((card) => !ids.has(card.id)),
+                edges: previous.edges.filter((edge) => !ids.has(edge.from) && !ids.has(edge.to)),
+              }),
+              true,
+            );
+            setSelectedCardId(null);
+            setMultiSelected([]);
+          }
         } else if (selectedEdgeId) {
           event.preventDefault();
           removeEdge(selectedEdgeId);
@@ -587,7 +844,7 @@ export function CanvasWorkspace({ open, onOpenChange }: CanvasWorkspaceProps) {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [connectingFrom, notePickerOpen, open, selectedCardId, selectedEdgeId]);
+  }, [connectingFrom, multiSelected, notePickerOpen, open, selectedCardId, selectedEdgeId]);
 
   const handleImageFile = async (file: File | null) => {
     if (!file || uploadingImage) return;
@@ -787,6 +1044,28 @@ export function CanvasWorkspace({ open, onOpenChange }: CanvasWorkspaceProps) {
                   <ExternalLink className="h-3.5 w-3.5 text-primary" aria-hidden />
                   {t('canvasAddLink')}
                 </button>
+                <button type="button" className={toolbarButton} onClick={addGroup}>
+                  <Group className="h-3.5 w-3.5 text-primary" aria-hidden />
+                  {t('canvasAddGroup')}
+                </button>
+                <button type="button" className={toolbarButton} onClick={() => exportCanvas('svg')}>
+                  <Download className="h-3.5 w-3.5 text-primary" aria-hidden />
+                  {t('canvasExportSvg')}
+                </button>
+                <button type="button" className={toolbarButton} onClick={() => exportCanvas('png')}>
+                  <Download className="h-3.5 w-3.5 text-primary" aria-hidden />
+                  {t('canvasExportPng')}
+                </button>
+                <label className="relative flex items-center">
+                  <Search className="pointer-events-none absolute start-2 h-3 w-3 text-muted" aria-hidden />
+                  <input
+                    value={cardQuery}
+                    onChange={(event) => setCardQuery(event.target.value)}
+                    placeholder={t('canvasSearchPlaceholder')}
+                    aria-label={t('canvasSearchPlaceholder')}
+                    className="h-7 w-36 rounded-lg border border-line bg-surface ps-7 pe-2 text-[11px] text-ink outline-none focus:border-primary"
+                  />
+                </label>
 
                 <span className="ms-auto flex items-center gap-0.5">
                   <button type="button" className={toolbarButton} aria-label={t('canvasZoomOut')} onClick={() => zoomButton(1 / 1.15)}>
@@ -815,6 +1094,83 @@ export function CanvasWorkspace({ open, onOpenChange }: CanvasWorkspaceProps) {
                   </button>
                 </span>
               </div>
+
+              {selectedIds.length > 0 ? (
+                <div className="mt-2 flex flex-wrap items-center gap-1 rounded-xl border border-primary/25 bg-primary-soft/60 p-1.5">
+                  <span className="px-1.5 text-[11px] font-semibold text-primary-strong">
+                    {t('canvasMultiSelected', { count: selectedIds.length })}
+                  </span>
+                  {([
+                    ['left', <AlignHorizontalJustifyStart className="h-3.5 w-3.5" aria-hidden />, 'canvasAlignLeft'],
+                    ['hcenter', <AlignHorizontalJustifyCenter className="h-3.5 w-3.5" aria-hidden />, 'canvasAlignCenter'],
+                    ['right', <AlignHorizontalJustifyEnd className="h-3.5 w-3.5" aria-hidden />, 'canvasAlignRight'],
+                    ['top', <AlignVerticalJustifyStart className="h-3.5 w-3.5" aria-hidden />, 'canvasAlignTop'],
+                    ['vcenter', <AlignVerticalJustifyCenter className="h-3.5 w-3.5" aria-hidden />, 'canvasAlignMiddle'],
+                    ['bottom', <AlignVerticalJustifyEnd className="h-3.5 w-3.5" aria-hidden />, 'canvasAlignBottom'],
+                  ] as Array<[Parameters<typeof alignSelected>[0], React.ReactNode, string]>).map(([mode, icon, labelKey]) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      title={t(labelKey as never)}
+                      aria-label={t(labelKey as never)}
+                      disabled={selectedIds.length < 2}
+                      onClick={() => alignSelected(mode)}
+                      className="rounded-lg p-1.5 text-ink/80 hover:bg-surface disabled:opacity-35"
+                    >
+                      {icon}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    title={t('canvasDistributeH')}
+                    aria-label={t('canvasDistributeH')}
+                    disabled={selectedIds.length < 3}
+                    onClick={() => distributeSelected('h')}
+                    className="rounded-lg p-1.5 text-ink/80 hover:bg-surface disabled:opacity-35"
+                  >
+                    <MoveHorizontal className="h-3.5 w-3.5" aria-hidden />
+                  </button>
+                  <button
+                    type="button"
+                    title={t('canvasDistributeV')}
+                    aria-label={t('canvasDistributeV')}
+                    disabled={selectedIds.length < 3}
+                    onClick={() => distributeSelected('v')}
+                    className="rounded-lg p-1.5 text-ink/80 hover:bg-surface disabled:opacity-35"
+                  >
+                    <MoveVertical className="h-3.5 w-3.5" aria-hidden />
+                  </button>
+                  <span className="mx-0.5 h-5 w-px bg-primary/20" aria-hidden />
+                  <span className="px-1 text-[10px] text-muted">{t('canvasCardColor')}</span>
+                  {CARD_COLORS.map((color) => (
+                    <button
+                      key={color}
+                      type="button"
+                      aria-label={`${t('canvasCardColor')} ${color}`}
+                      onClick={() => {
+                        const ids = new Set(selectedIds);
+                        updateData(
+                          (previous) => ({
+                            ...previous,
+                            cards: previous.cards.map((card) => (ids.has(card.id) ? { ...card, color } : card)),
+                          }),
+                          true,
+                        );
+                      }}
+                      className="h-4 w-4 rounded-full border border-white shadow"
+                      style={{ backgroundColor: color }}
+                    />
+                  ))}
+                  <button
+                    type="button"
+                    onClick={removeSelected}
+                    className="ms-auto flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium text-danger hover:bg-danger-soft"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" aria-hidden />
+                    {t('canvasDeleteCard')}
+                  </button>
+                </div>
+              ) : null}
 
               {/* Note picker */}
               {notePickerOpen ? (
@@ -901,6 +1257,49 @@ export function CanvasWorkspace({ open, onOpenChange }: CanvasWorkspaceProps) {
                     transformOrigin: '0 0',
                   }}
                 >
+                  {/* Groups */}
+                  {(data.groups ?? []).map((group) => (
+                    <div
+                      key={group.id}
+                      data-canvas-ui
+                      className="absolute rounded-2xl border-2 border-dashed"
+                      style={{
+                        left: group.x,
+                        top: group.y,
+                        width: group.width,
+                        height: group.height,
+                        borderColor: `${group.color ?? CARD_COLORS[2]}66`,
+                        backgroundColor: `${group.color ?? CARD_COLORS[2]}0d`,
+                      }}
+                    >
+                      <div className="flex items-center gap-1 px-2.5 pt-1.5">
+                        <input
+                          value={group.title}
+                          aria-label={t('canvasGroups')}
+                          onPointerDown={(event) => event.stopPropagation()}
+                          onChange={(event) => {
+                            const title = event.target.value;
+                            updateData((previous) => ({
+                              ...previous,
+                              groups: (previous.groups ?? []).map((item) => (item.id === group.id ? { ...item, title } : item)),
+                            }));
+                          }}
+                          className="min-w-0 flex-1 bg-transparent text-[12px] font-bold outline-none"
+                          style={{ color: group.color ?? CARD_COLORS[2] }}
+                        />
+                        <button
+                          type="button"
+                          aria-label={t('canvasRemoveGroup')}
+                          title={t('canvasRemoveGroup')}
+                          onClick={() => removeGroup(group.id)}
+                          className="rounded-md p-0.5 text-muted hover:bg-danger-soft hover:text-danger"
+                        >
+                          <X className="h-3 w-3" aria-hidden />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+
                   {/* Edges */}
                   <svg className="pointer-events-none absolute start-0 top-0 overflow-visible" width="1" height="1" aria-hidden>
                     <defs>
@@ -966,21 +1365,44 @@ export function CanvasWorkspace({ open, onOpenChange }: CanvasWorkspaceProps) {
 
                   {/* Cards */}
                   {data.cards.map((card) => {
-                    const selected = selectedCardId === card.id;
+                    const selected = selectedIds.includes(card.id);
                     const isConnecting = Boolean(connectingFrom);
+                    const query = cardQuery.trim().toLocaleLowerCase(locale === 'fa' ? 'fa' : 'en');
+                    const preview = card.type === 'note' ? noteDetails[card.noteId ?? '']?.contentMarkdown ?? '' : '';
+                    const cardTitle =
+                      card.type === 'note'
+                        ? notesById.get(card.noteId ?? '')?.title ?? ''
+                        : card.title ?? card.fileName ?? '';
+                    const matchesQuery =
+                      !query ||
+                      `${cardTitle} ${card.text ?? ''} ${card.linkUrl ?? ''} ${preview}`
+                        .toLocaleLowerCase(locale === 'fa' ? 'fa' : 'en')
+                        .includes(query);
                     return (
                       <div
                         key={card.id}
                         data-canvas-card
                         onPointerDown={(event) => {
+                          if (event.shiftKey) {
+                            event.stopPropagation();
+                            toggleMultiSelect(card.id);
+                            return;
+                          }
                           setSelectedCardId(card.id);
                           setSelectedEdgeId(null);
                           if (isConnecting) event.stopPropagation();
                         }}
-                        className={`canvas-card absolute flex flex-col rounded-xl border bg-surface text-ink ${
+                        className={`canvas-card absolute flex flex-col rounded-xl border bg-surface text-ink transition-opacity ${
                           selected ? 'border-primary ring-2 ring-primary/25' : 'border-line'
-                        }`}
-                        style={{ left: card.x, top: card.y, width: card.width, height: card.height }}
+                        } ${matchesQuery ? '' : 'opacity-15'}`}
+                        style={{
+                          left: card.x,
+                          top: card.y,
+                          width: card.width,
+                          height: card.height,
+                          backgroundColor: card.color ? `${card.color}0d` : undefined,
+                          borderColor: selected ? undefined : card.color ? `${card.color}88` : undefined,
+                        }}
                       >
                         {/* Card header / drag handle */}
                         <div
@@ -1061,6 +1483,17 @@ export function CanvasWorkspace({ open, onOpenChange }: CanvasWorkspaceProps) {
                               <p className="min-w-0 break-words text-[12px] font-semibold leading-5 text-ink">
                                 {notesById.get(card.noteId ?? '')?.title || t('canvasMissingNote')}
                               </p>
+                              {(() => {
+                                const detail = noteDetails[card.noteId ?? ''];
+                                const plain = detail
+                                  ? detail.contentMarkdown.replace(/^#{1,6}\s+/gm, '').replace(/[*_`>\-\[\]()]/g, '').replace(/\s+/g, ' ').trim()
+                                  : '';
+                                return (
+                                  <p className="line-clamp-4 whitespace-pre-wrap text-[11px] leading-5 text-muted">
+                                    {plain ? plain.slice(0, 240) : t('canvasPreviewEmpty')}
+                                  </p>
+                                );
+                              })()}
                               <button
                                 type="button"
                                 data-no-drag
@@ -1150,6 +1583,67 @@ export function CanvasWorkspace({ open, onOpenChange }: CanvasWorkspaceProps) {
                     );
                   })}
                 </div>
+
+                {/* Minimap */}
+                {data.cards.length > 0 ? (() => {
+                  const mapW = 140;
+                  const mapH = 88;
+                  const padMap = 120;
+                  const minX = Math.min(...data.cards.map((card) => card.x)) - padMap;
+                  const minY = Math.min(...data.cards.map((card) => card.y)) - padMap;
+                  const maxX = Math.max(...data.cards.map((card) => card.x + card.width)) + padMap;
+                  const maxY = Math.max(...data.cards.map((card) => card.y + card.height)) + padMap;
+                  const scale = Math.min(mapW / Math.max(1, maxX - minX), mapH / Math.max(1, maxY - minY));
+                  const surfaceRect = surfaceRef.current?.getBoundingClientRect();
+                  return (
+                    <div
+                      data-canvas-ui
+                      aria-label={t('canvasMinimap')}
+                      className="pointer-events-none absolute bottom-2 end-2 z-30 overflow-hidden rounded-lg border border-line bg-surface/90 shadow-sm"
+                      style={{ width: mapW, height: mapH }}
+                    >
+                      <svg width={mapW} height={mapH} aria-hidden>
+                        {(data.groups ?? []).map((group) => (
+                          <rect
+                            key={group.id}
+                            x={(group.x - minX) * scale}
+                            y={(group.y - minY) * scale}
+                            width={group.width * scale}
+                            height={group.height * scale}
+                            rx={3}
+                            fill={`${group.color ?? CARD_COLORS[2]}22`}
+                            stroke={`${group.color ?? CARD_COLORS[2]}66`}
+                            strokeWidth={1}
+                          />
+                        ))}
+                        {data.cards.map((card) => (
+                          <rect
+                            key={card.id}
+                            x={(card.x - minX) * scale}
+                            y={(card.y - minY) * scale}
+                            width={Math.max(3, card.width * scale)}
+                            height={Math.max(2, card.height * scale)}
+                            rx={2}
+                            fill={card.color ?? 'var(--primary)'}
+                            opacity={selectedIds.includes(card.id) ? 1 : 0.55}
+                          />
+                        ))}
+                        {surfaceRect ? (
+                          <rect
+                            x={(-viewport.x / viewport.zoom - minX) * scale}
+                            y={(-viewport.y / viewport.zoom - minY) * scale}
+                            width={(surfaceRect.width / viewport.zoom) * scale}
+                            height={(surfaceRect.height / viewport.zoom) * scale}
+                            fill="none"
+                            stroke="var(--accent)"
+                            strokeWidth={1.2}
+                            rx={2}
+                          />
+                        ) : null}
+                      </svg>
+                    </div>
+                  );
+                })() : null}
               </div>
 
               <p className="mt-1.5 shrink-0 text-[10px] leading-5 text-muted">

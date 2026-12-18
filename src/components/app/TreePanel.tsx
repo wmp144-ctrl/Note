@@ -3,10 +3,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import {
   CalendarDays,
+  CheckSquare2,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   Copy,
+  Download,
+  FileCode2,
   FilePlus2,
   FileText,
   Folder,
@@ -18,7 +21,9 @@ import {
   Pin,
   Plus,
   Search,
+  SlidersHorizontal,
   Star,
+  Tag,
   Trash2,
   X,
 } from 'lucide-react';
@@ -32,6 +37,7 @@ import {
 import { Button, inputClass, selectClass } from '@/components/ui/Button';
 import { Tip } from '@/components/ui/Tooltip';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { Modal } from '@/components/ui/Modal';
 import { NameDialog } from './NameDialog';
 import { MoveDialog, type MoveTarget } from './MoveDialog';
 import { useI18n } from '@/hooks/use-i18n';
@@ -105,6 +111,16 @@ export function TreePanel() {
   const [searchLoading, setSearchLoading] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [addingNote, setAddingNote] = useState(false);
+  const [selectMode, setSelectMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [bulkDialog, setBulkDialog] = useState<'move' | 'tags' | 'property' | null>(null);
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
+  const [bulkFolderId, setBulkFolderId] = useState('');
+  const [bulkTagMode, setBulkTagMode] = useState<'add' | 'remove'>('add');
+  const [bulkTagIds, setBulkTagIds] = useState<string[]>([]);
+  const [bulkDefinitionId, setBulkDefinitionId] = useState('');
+  const [bulkPropValue, setBulkPropValue] = useState<string | boolean>('');
 
   const [folderDialog, setFolderDialog] = useState<FolderDialogState | null>(null);
   const [moveTarget, setMoveTarget] = useState<MoveTarget | null>(null);
@@ -116,6 +132,59 @@ export function TreePanel() {
   const searchRequestRef = useRef(0);
 
   const searching = searchQuery.trim().length > 0 || tagFilter.length > 0;
+  const definitions = snapshot?.propertyDefinitions ?? [];
+
+  useEffect(() => {
+    const valid = new Set(notes.map((note) => note.id));
+    setSelectedIds((current) => current.filter((id) => valid.has(id)));
+  }, [notes]);
+
+  const toggleSelected = (id: string) => {
+    setSelectedIds((current) => (current.includes(id) ? current.filter((item) => item !== id) : [...current, id]));
+  };
+
+  const runBulk = async (body: Record<string, unknown>, successMessage?: string) => {
+    if (bulkBusy || selectedIds.length === 0) return;
+    setBulkBusy(true);
+    try {
+      await apiFetch('/api/bulk', { method: 'POST', body: { noteIds: selectedIds, action: body } });
+      await refresh();
+      toast.success(successMessage ?? t('bulkDone', { count: selectedIds.length }));
+      setBulkDialog(null);
+      setBulkDeleteOpen(false);
+      setSelectedIds([]);
+    } catch (error) {
+      toast.error(errorMessage(error, snapshot?.settings.locale ?? 'fa'));
+    } finally {
+      setBulkBusy(false);
+    }
+  };
+
+  const exportSelected = async (format: 'md' | 'html') => {
+    if (bulkBusy || selectedIds.length === 0) return;
+    setBulkBusy(true);
+    try {
+      const response = await fetch('/api/export/notes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ noteIds: selectedIds, format }),
+      });
+      if (!response.ok) throw new Error('export failed');
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `negar-notes-${new Date().toISOString().slice(0, 10)}.zip`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+    } catch (error) {
+      toast.error(errorMessage(error, snapshot?.settings.locale ?? 'fa'));
+    } finally {
+      setBulkBusy(false);
+    }
+  };
   const notesFingerprint = notes.map((note) => `${note.id}:${note.title}:${note.updatedAt}`).join('|');
 
   // Reset the tag filter when the tag is deleted.
@@ -474,6 +543,24 @@ export function TreePanel() {
           <h2 className="min-w-0 flex-1 truncate text-xs font-bold uppercase tracking-wide text-muted">
             {t('structure')}
           </h2>
+          <Tip label={t('bulkSelectMode')}>
+            <button
+              type="button"
+              onClick={() => {
+                setSelectMode((value) => !value);
+                setSelectedIds([]);
+                setBulkDialog(null);
+              }}
+              aria-label={t('bulkSelectMode')}
+              aria-pressed={selectMode}
+              className={cn(
+                'flex h-8 w-8 items-center justify-center rounded-lg text-muted transition hover:bg-surface-2 hover:text-ink',
+                selectMode && 'bg-primary-soft text-primary-strong',
+              )}
+            >
+              <CheckSquare2 className="h-4 w-4" aria-hidden />
+            </button>
+          </Tip>
           <Tip label={t('newNote')}>
             <button
               type="button"
@@ -545,6 +632,88 @@ export function TreePanel() {
             ))}
           </select>
         </div>
+
+        {selectMode ? (
+          <div className="border-b border-line bg-primary-soft/30 px-2.5 py-2">
+            <div className="flex items-center justify-between gap-1">
+              <span className="truncate text-[11px] font-semibold text-primary-strong">
+                {t('bulkSelectedCount', { count: selectedIds.length })}
+              </span>
+              {selectedIds.length > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => setSelectedIds([])}
+                  className="rounded px-1.5 py-0.5 text-[10px] font-medium text-muted hover:bg-surface hover:text-ink"
+                >
+                  {t('bulkClear')}
+                </button>
+              ) : null}
+            </div>
+            {selectedIds.length > 0 ? (
+              <div className="mt-1.5 flex flex-wrap gap-1">
+                <button
+                  type="button"
+                  disabled={bulkBusy || notes.length === 0}
+                  onClick={() => {
+                    setBulkFolderId(selectedFolderId ?? '');
+                    setBulkDialog('move');
+                  }}
+                  className="flex items-center gap-1 rounded-lg border border-line bg-surface px-1.5 py-1 text-[10px] font-medium text-ink hover:bg-surface-2 disabled:opacity-50"
+                >
+                  <FolderInput className="h-3 w-3" aria-hidden /> {t('bulkMove')}
+                </button>
+                <button
+                  type="button"
+                  disabled={bulkBusy || tags.length === 0}
+                  onClick={() => {
+                    setBulkTagMode('add');
+                    setBulkTagIds([]);
+                    setBulkDialog('tags');
+                  }}
+                  className="flex items-center gap-1 rounded-lg border border-line bg-surface px-1.5 py-1 text-[10px] font-medium text-ink hover:bg-surface-2 disabled:opacity-50"
+                >
+                  <Tag className="h-3 w-3" aria-hidden /> {t('bulkTags')}
+                </button>
+                <button
+                  type="button"
+                  disabled={bulkBusy || definitions.length === 0}
+                  onClick={() => {
+                    setBulkDefinitionId(definitions[0]?.id ?? '');
+                    setBulkPropValue('');
+                    setBulkDialog('property');
+                  }}
+                  className="flex items-center gap-1 rounded-lg border border-line bg-surface px-1.5 py-1 text-[10px] font-medium text-ink hover:bg-surface-2 disabled:opacity-50"
+                >
+                  <SlidersHorizontal className="h-3 w-3" aria-hidden /> {t('bulkProperty')}
+                </button>
+                <button
+                  type="button"
+                  disabled={bulkBusy}
+                  onClick={() => void exportSelected('md')}
+                  className="flex items-center gap-1 rounded-lg border border-line bg-surface px-1.5 py-1 text-[10px] font-medium text-ink hover:bg-surface-2 disabled:opacity-50"
+                >
+                  <Download className="h-3 w-3" aria-hidden /> {t('bulkExport')}
+                </button>
+                <button
+                  type="button"
+                  disabled={bulkBusy}
+                  onClick={() => void exportSelected('html')}
+                  className="flex items-center gap-1 rounded-lg border border-line bg-surface px-1.5 py-1 text-[10px] font-medium text-ink hover:bg-surface-2 disabled:opacity-50"
+                >
+                  <FileCode2 className="h-3 w-3" aria-hidden /> {t('bulkExportHtml')}
+                </button>
+                <button
+                  type="button"
+                  disabled={bulkBusy}
+                  onClick={() => setBulkDeleteOpen(true)}
+                  className="flex items-center gap-1 rounded-lg border border-line bg-surface px-1.5 py-1 text-[10px] font-medium text-danger hover:bg-danger-soft disabled:opacity-50"
+                >
+                  <Trash2 className="h-3 w-3" aria-hidden /> {t('bulkDelete')}
+                </button>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
 
         {/* Panel body */}
         <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto px-2 py-2.5">
@@ -624,7 +793,7 @@ export function TreePanel() {
           ) : (
             <>
               {/* Pinned section */}
-              {hasPinned ? (
+              {hasPinned && !selectMode ? (
                 <div className="mb-2.5 rounded-xl border border-line bg-surface-2/50 p-1">
                   <div className="flex items-center gap-1.5 px-2 py-1.5">
                     <Pin className="h-3 w-3 text-primary" aria-hidden />
@@ -810,15 +979,27 @@ export function TreePanel() {
                       {drop === 'after' ? (
                         <span className="pointer-events-none absolute inset-x-1 bottom-0 h-0.5 rounded-full bg-primary" aria-hidden />
                       ) : null}
+                      {selectMode ? (
+                        <input
+                          type="checkbox"
+                          data-no-drag
+                          checked={selectedIds.includes(row.note.id)}
+                          onChange={() => toggleSelected(row.note.id)}
+                          aria-label={row.note.title || t('untitled')}
+                          className="ms-1 h-3.5 w-3.5 shrink-0 accent-[var(--color-primary,#0f766e)]"
+                        />
+                      ) : null}
                       <button
                         type="button"
                         data-no-drag
                         draggable={false}
-                        onClick={() => openFromPanel(row.note.id)}
+                        onClick={() => (selectMode ? toggleSelected(row.note.id) : openFromPanel(row.note.id))}
                         className="flex min-w-0 flex-1 items-center gap-2 rounded-lg py-2 text-start text-[13px] text-ink outline-none focus-visible:ring-2 focus-visible:ring-primary/20"
                         title={row.note.title || t('untitled')}
                       >
-                        {row.note.dailyDate ? (
+                        {row.note.icon ? (
+                          <span className="shrink-0 text-sm leading-none" aria-hidden>{row.note.icon}</span>
+                        ) : row.note.dailyDate ? (
                           <CalendarDays className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden />
                         ) : (
                           <FileText className={cn('h-3.5 w-3.5 shrink-0', activeNoteId === row.note.id ? 'text-primary' : 'text-muted')} aria-hidden />
@@ -970,6 +1151,222 @@ export function TreePanel() {
         cancelLabel={t('cancel')}
         tone="danger"
         onConfirm={handleDeleteConfirm}
+      />
+
+      <Modal
+        open={bulkDialog === 'move'}
+        onOpenChange={(open) => {
+          if (!open) setBulkDialog(null);
+        }}
+        title={t('bulkMoveTitle')}
+        size="sm"
+        footer={
+          <>
+            <Button variant="ghost" size="sm" onClick={() => setBulkDialog(null)}>
+              {t('cancel')}
+            </Button>
+            <Button
+              variant="primary"
+              size="sm"
+              loading={bulkBusy}
+              disabled={!bulkFolderId}
+              onClick={() => void runBulk({ type: 'move', folderId: bulkFolderId })}
+            >
+              {t('move')}
+            </Button>
+          </>
+        }
+      >
+        {folders.length === 0 ? (
+          <p className="text-xs text-muted">{t('bulkNoFolder')}</p>
+        ) : (
+          <select value={bulkFolderId} onChange={(event) => setBulkFolderId(event.target.value)} className={selectClass}>
+            <option value="">{t('bulkMove')}…</option>
+            {folders.map((folder) => (
+              <option key={folder.id} value={folder.id}>
+                {folder.name}
+              </option>
+            ))}
+          </select>
+        )}
+      </Modal>
+
+      <Modal
+        open={bulkDialog === 'tags'}
+        onOpenChange={(open) => {
+          if (!open) setBulkDialog(null);
+        }}
+        title={t('bulkTagsTitle')}
+        size="sm"
+        footer={
+          <>
+            <Button variant="ghost" size="sm" onClick={() => setBulkDialog(null)}>
+              {t('cancel')}
+            </Button>
+            <Button
+              variant="primary"
+              size="sm"
+              loading={bulkBusy}
+              disabled={bulkTagIds.length === 0}
+              onClick={() => void runBulk({ type: bulkTagMode === 'add' ? 'addTags' : 'removeTags', tagIds: bulkTagIds })}
+            >
+              {t('apply')}
+            </Button>
+          </>
+        }
+      >
+        {tags.length === 0 ? (
+          <p className="text-xs text-muted">{t('bulkNoTag')}</p>
+        ) : (
+          <div className="space-y-3">
+            <div className="flex gap-3 text-xs">
+              <label className="flex cursor-pointer items-center gap-1.5">
+                <input type="radio" checked={bulkTagMode === 'add'} onChange={() => setBulkTagMode('add')} />
+                {t('bulkTagsModeAdd')}
+              </label>
+              <label className="flex cursor-pointer items-center gap-1.5">
+                <input type="radio" checked={bulkTagMode === 'remove'} onChange={() => setBulkTagMode('remove')} />
+                {t('bulkTagsModeRemove')}
+              </label>
+            </div>
+            <div className="scrollbar-thin flex max-h-60 flex-wrap gap-1.5 overflow-y-auto">
+              {tags.map((tag) => {
+                const checked = bulkTagIds.includes(tag.id);
+                return (
+                  <button
+                    key={tag.id}
+                    type="button"
+                    onClick={() => setBulkTagIds((current) => (checked ? current.filter((id) => id !== tag.id) : [...current, tag.id]))}
+                    className={cn(
+                      'flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium transition',
+                      checked ? 'border-primary bg-primary-soft text-primary-strong' : 'border-line bg-surface text-ink hover:bg-surface-2',
+                    )}
+                  >
+                    <span className="h-2 w-2 rounded-full" style={{ backgroundColor: tag.color }} />
+                    {tag.name}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      <Modal
+        open={bulkDialog === 'property'}
+        onOpenChange={(open) => {
+          if (!open) setBulkDialog(null);
+        }}
+        title={t('bulkPropertyTitle')}
+        size="sm"
+        footer={
+          <>
+            <Button variant="ghost" size="sm" onClick={() => setBulkDialog(null)}>
+              {t('cancel')}
+            </Button>
+            <Button
+              variant="primary"
+              size="sm"
+              loading={bulkBusy}
+              disabled={!bulkDefinitionId}
+              onClick={() => {
+                const def = definitions.find((item) => item.id === bulkDefinitionId);
+                if (!def) return;
+                let value: unknown = bulkPropValue;
+                if (def.type === 'checkbox') value = Boolean(bulkPropValue);
+                else if (def.type === 'number') value = bulkPropValue === '' ? null : Number(bulkPropValue);
+                else if (def.type === 'multiselect') {
+                  value = String(bulkPropValue)
+                    .split(',')
+                    .map((part) => part.trim())
+                    .filter(Boolean);
+                } else if (def.type === 'date' && bulkPropValue === '') value = null;
+                void runBulk({ type: 'setProperty', definitionId: bulkDefinitionId, value });
+              }}
+            >
+              {t('apply')}
+            </Button>
+          </>
+        }
+      >
+        {definitions.length === 0 ? (
+          <p className="text-xs text-muted">{t('bulkNoProperty')}</p>
+        ) : (
+          <div className="space-y-3">
+            <label className="block text-[11px] font-medium text-muted">
+              {t('bulkProperty')}
+              <select
+                value={bulkDefinitionId}
+                onChange={(event) => {
+                  setBulkDefinitionId(event.target.value);
+                  setBulkPropValue('');
+                }}
+                className={cn(selectClass, 'mt-1')}
+              >
+                {definitions.map((def) => (
+                  <option key={def.id} value={def.id}>
+                    {def.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {(() => {
+              const def = definitions.find((item) => item.id === bulkDefinitionId);
+              if (!def) return null;
+              if (def.type === 'checkbox') {
+                return (
+                  <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-ink">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(bulkPropValue)}
+                      onChange={(event) => setBulkPropValue(event.target.checked)}
+                      className="h-3.5 w-3.5 accent-[var(--color-primary,#0f766e)]"
+                    />
+                    {t('bulkValueLabel')}
+                  </label>
+                );
+              }
+              if (def.type === 'select') {
+                return (
+                  <label className="block text-[11px] font-medium text-muted">
+                    {t('bulkValueLabel')}
+                    <select value={String(bulkPropValue)} onChange={(event) => setBulkPropValue(event.target.value)} className={cn(selectClass, 'mt-1')}>
+                      <option value="">{t('baseSelect')}</option>
+                      {def.options.map((option) => (
+                        <option key={option} value={option}>
+                          {option}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                );
+              }
+              return (
+                <label className="block text-[11px] font-medium text-muted">
+                  {t('bulkValueLabel')}
+                  <input
+                    type={def.type === 'number' ? 'number' : def.type === 'date' ? 'date' : 'text'}
+                    value={String(bulkPropValue)}
+                    onChange={(event) => setBulkPropValue(event.target.value)}
+                    placeholder={def.type === 'multiselect' ? def.options.join('، ') : undefined}
+                    className={cn(inputClass, 'mt-1')}
+                  />
+                </label>
+              );
+            })()}
+          </div>
+        )}
+      </Modal>
+
+      <ConfirmDialog
+        open={bulkDeleteOpen}
+        onOpenChange={setBulkDeleteOpen}
+        title={t('bulkDeleteTitle')}
+        description={t('bulkDeleteBody', { count: selectedIds.length })}
+        confirmLabel={t('delete')}
+        cancelLabel={t('cancel')}
+        tone="danger"
+        onConfirm={() => runBulk({ type: 'delete' }, t('bulkDone', { count: selectedIds.length }))}
       />
     </>
   );

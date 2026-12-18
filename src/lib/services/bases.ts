@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, inArray, isNull } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import {
+  attachments,
   bases,
   dailyNotes,
   folders,
@@ -33,17 +34,33 @@ export const DEFAULT_BASE_CONFIG: BaseConfigDTO = {
   filterMode: 'and',
   sorts: [{ key: 'updatedAt', direction: 'desc' }],
   calendarDateKey: 'updatedAt',
+  groupBy: 'none',
+  summaries: {},
+  savedViews: [],
+  activeViewId: null,
 };
 
-function normalizeConfig(raw: unknown): BaseConfigDTO {
+const BASE_VIEWS = ['table', 'cards', 'list', 'calendar', 'gallery', 'board'] as const;
+const SUMMARY_KINDS = new Set(['count', 'sum', 'avg', 'min', 'max', 'filled']);
+
+type BaseViewPortion = Omit<BaseConfigDTO, 'savedViews' | 'activeViewId'>;
+
+function normalizePortion(raw: unknown): BaseViewPortion {
   const input = (raw ?? {}) as Partial<BaseConfigDTO>;
+  const summaries: BaseConfigDTO['summaries'] = {};
+  if (input.summaries && typeof input.summaries === 'object') {
+    for (const [key, value] of Object.entries(input.summaries)) {
+      if (typeof value === 'string' && SUMMARY_KINDS.has(value)) {
+        summaries[key] = value as BaseConfigDTO['summaries'][string];
+      }
+    }
+  }
   return {
     folderIds: Array.isArray(input.folderIds) ? input.folderIds.map(String) : null,
     includeSubfolders: input.includeSubfolders !== false,
-    view:
-      input.view === 'cards' || input.view === 'list' || input.view === 'calendar'
-        ? input.view
-        : 'table',
+    view: BASE_VIEWS.includes(input.view as (typeof BASE_VIEWS)[number])
+      ? (input.view as BaseViewPortion['view'])
+      : 'table',
     columns: Array.isArray(input.columns) ? input.columns.map(String) : [...DEFAULT_BASE_CONFIG.columns],
     columnWidths:
       input.columnWidths && typeof input.columnWidths === 'object' ? { ...input.columnWidths } : {},
@@ -51,6 +68,28 @@ function normalizeConfig(raw: unknown): BaseConfigDTO {
     filterMode: input.filterMode === 'or' ? 'or' : 'and',
     sorts: Array.isArray(input.sorts) ? input.sorts : [],
     calendarDateKey: typeof input.calendarDateKey === 'string' ? input.calendarDateKey : 'updatedAt',
+    groupBy: typeof input.groupBy === 'string' && input.groupBy ? input.groupBy : 'none',
+    summaries,
+  };
+}
+
+function normalizeConfig(raw: unknown): BaseConfigDTO {
+  const input = (raw ?? {}) as Partial<BaseConfigDTO>;
+  const portion = normalizePortion(input);
+  const savedViews = Array.isArray(input.savedViews)
+    ? input.savedViews
+        .filter((item) => item && typeof item === 'object')
+        .slice(0, 20)
+        .map((item) => ({
+          id: String(item.id ?? crypto.randomUUID()).slice(0, 80),
+          name: String(item.name ?? '').trim().slice(0, 80) || 'View',
+          config: normalizePortion(item.config),
+        }))
+    : [];
+  return {
+    ...portion,
+    savedViews,
+    activeViewId: typeof input.activeViewId === 'string' && input.activeViewId ? input.activeViewId : null,
   };
 }
 
@@ -169,6 +208,7 @@ interface RawRow {
   tags: BaseRowDTO['tags'];
   properties: Record<string, unknown>;
   folderPath: string[];
+  coverUrl: string | null;
 }
 
 function folderPathFor(
@@ -364,7 +404,7 @@ export async function queryBaseRows(
   const noteIds = noteRows.map((row) => row.id);
   if (noteIds.length === 0) return [];
 
-  const [folderRows, defRows, propRows, tagRows] = await Promise.all([
+  const [folderRows, defRows, propRows, tagRows, coverRows] = await Promise.all([
     db
       .select({ id: folders.id, name: folders.name, parentId: folders.parentId })
       .from(folders)
@@ -388,6 +428,11 @@ export async function queryBaseRows(
       .innerJoin(tags, eq(tags.id, noteTags.tagId))
       .where(inArray(noteTags.noteId, noteIds))
       .orderBy(tags.name),
+    db
+      .select({ noteId: attachments.noteId, id: attachments.id, createdAt: attachments.createdAt })
+      .from(attachments)
+      .where(and(inArray(attachments.noteId, noteIds), eq(attachments.kind, 'image')))
+      .orderBy(asc(attachments.createdAt)),
   ]);
 
   const folderMap = new Map(folderRows.map((row) => [row.id, row]));
@@ -415,6 +460,12 @@ export async function queryBaseRows(
     list.push(tagDto(row.tag));
     tagsByNote.set(row.noteId, list);
   }
+  const coverByNote = new Map<string, string>();
+  for (const row of coverRows) {
+    if (!coverByNote.has(row.noteId)) {
+      coverByNote.set(row.noteId, `/api/attachments/${row.id}/content`);
+    }
+  }
   let rows: RawRow[] = noteRows.map((row) => ({
     id: row.id,
     title: row.title,
@@ -428,6 +479,7 @@ export async function queryBaseRows(
     tags: tagsByNote.get(row.id) ?? [],
     properties: propsByNote.get(row.id) ?? {},
     folderPath: folderPathFor(folderMap, row.folderId),
+    coverUrl: coverByNote.get(row.id) ?? null,
   }));
 
   if (config.filters.length > 0) {
@@ -453,6 +505,7 @@ export async function queryBaseRows(
     title: row.title,
     folderId: row.folderId,
     folderPath: row.folderPath,
+    coverUrl: row.coverUrl,
     tags: row.tags,
     properties: row.properties,
     pinned: row.pinned,

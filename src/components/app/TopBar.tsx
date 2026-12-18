@@ -1,13 +1,16 @@
 'use client';
 
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
+  Bell,
   CalendarDays,
   Languages,
+  LayoutTemplate,
   Moon,
   NotebookPen,
   PanelLeft,
   PanelRight,
+  Search,
   Settings,
   Sun,
   Table2,
@@ -22,9 +25,138 @@ import { applySettingsToDocument } from '@/lib/apply-settings';
 import { toast } from '@/stores/toast-store';
 import { useUiStore } from '@/stores/ui-store';
 import { useWorkspaceStore } from '@/stores/workspace-store';
-import type { ThemeKind, UserSettingsDTO } from '@/lib/types';
+import type { ReminderDTO, ThemeKind, UserSettingsDTO } from '@/lib/types';
 
-export type AppDialogKind = 'daily' | 'trash' | 'settings' | 'tags' | 'bases' | 'canvas';
+function todayKey(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function ReminderBell() {
+  const { t, locale } = useI18n();
+  const [reminders, setReminders] = useState<ReminderDTO[]>([]);
+  const [open, setOpen] = useState(false);
+  const [dismissed, setDismissed] = useState<Set<string>>(new Set());
+
+  const keyFor = (item: ReminderDTO) => `${item.noteId}:${item.kind}:${item.label}`;
+
+  const load = useCallback(async () => {
+    try {
+      const result = await apiFetch<{ reminders: ReminderDTO[] }>('/api/reminders');
+      let stored: string[] = [];
+      try {
+        const raw = window.localStorage.getItem(`negar-reminders-${todayKey()}`);
+        stored = raw ? (JSON.parse(raw) as string[]) : [];
+      } catch {
+        stored = [];
+      }
+      const set = new Set(stored);
+      setDismissed(set);
+      const active = result.reminders;
+      setReminders(active);
+      if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+        for (const item of active) {
+          if (!set.has(keyFor(item)) && !localStorage.getItem(`negar-reminder-shown-${todayKey()}-${keyFor(item)}`)) {
+            try {
+              new Notification(`${t('reminderTitle')}: ${item.title}`, {
+                body: item.kind === 'property' ? item.label : t('reminderDue'),
+              });
+              localStorage.setItem(`negar-reminder-shown-${todayKey()}-${keyFor(item)}`, '1');
+            } catch {
+              // Browser notification is optional.
+            }
+          }
+        }
+      }
+    } catch {
+      // Non-critical background poll.
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [t]);
+
+  useEffect(() => {
+    void load();
+    const timer = window.setInterval(() => void load(), 60_000);
+    return () => window.clearInterval(timer);
+  }, [load]);
+
+  const visible = reminders.filter((item) => !dismissed.has(keyFor(item)));
+
+  const dismiss = (item: ReminderDTO) => {
+    const next = new Set(dismissed);
+    next.add(keyFor(item));
+    setDismissed(next);
+    try {
+      window.localStorage.setItem(`negar-reminders-${todayKey()}`, JSON.stringify([...next]));
+    } catch {
+      // Ignore storage errors.
+    }
+  };
+
+  return (
+    <div className="relative">
+      <Tip label={t('reminderTitle')}>
+        <button
+          type="button"
+          onClick={() => setOpen((value) => !value)}
+          aria-label={t('reminderTitle')}
+          aria-expanded={open}
+          className="relative flex h-9 w-9 items-center justify-center rounded-xl text-muted transition hover:bg-surface-2 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20"
+        >
+          <Bell className="h-4.5 w-4.5" aria-hidden />
+          {visible.length > 0 ? (
+            <span className="absolute -end-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-500 px-1 text-[9px] font-bold leading-none text-white">
+              {visible.length > 99 ? '99+' : visible.length}
+            </span>
+          ) : null}
+        </button>
+      </Tip>
+      {open ? (
+        <>
+          <button type="button" className="fixed inset-0 z-40 cursor-default" aria-label={t('close')} onClick={() => setOpen(false)} />
+          <div className="absolute end-0 top-11 z-50 w-80 rounded-2xl border border-line bg-surface p-2 shadow-2xl">
+            <p className="px-2 py-1.5 text-xs font-bold text-ink">{t('reminderTitle')}</p>
+            {visible.length === 0 ? (
+              <p className="px-2 py-4 text-center text-[11px] text-muted">{t('reminderEmpty')}</p>
+            ) : (
+              <ul className="scrollbar-thin max-h-72 space-y-1 overflow-y-auto">
+                {visible.map((item) => (
+                  <li key={keyFor(item)} className="flex items-start gap-1.5 rounded-xl bg-surface-2/60 p-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        useUiStore.getState().openNote(item.noteId);
+                        useUiStore.getState().setMobilePanel('none');
+                        setOpen(false);
+                      }}
+                      className="min-w-0 flex-1 text-start"
+                    >
+                      <span className="block truncate text-xs font-semibold text-ink">{item.title || t('untitled')}</span>
+                      <span className="mt-0.5 block text-[10px] text-muted">
+                        {item.kind === 'property' ? `${t('reminderProperty')} · ${item.label}` : t('reminderDue')}
+                        {item.dueAt
+                          ? ` · ${new Date(item.dueAt).toLocaleString(locale === 'fa' ? 'fa-IR' : 'en-US', { dateStyle: 'short', timeStyle: 'short' })}`
+                          : ''}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => dismiss(item)}
+                      className="shrink-0 rounded-lg px-1.5 py-0.5 text-[10px] text-muted hover:bg-surface hover:text-ink"
+                    >
+                      {t('reminderDismiss')}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </>
+      ) : null}
+    </div>
+  );
+}
+
+export type AppDialogKind = 'daily' | 'trash' | 'settings' | 'tags' | 'bases' | 'canvas' | 'search' | 'templates' | 'palette';
 
 interface TopBarProps {
   onOpenDialog: (dialog: AppDialogKind) => void;
@@ -139,6 +271,30 @@ export function TopBar({ onOpenDialog }: TopBarProps) {
       </div>
 
       <div className="ms-auto flex items-center gap-0.5 sm:gap-1">
+        <Tip label={`${t('searchButton')} (Ctrl/⌘ + Shift + F)`}>
+          <button
+            type="button"
+            onClick={() => onOpenDialog('search')}
+            aria-label={t('searchButton')}
+            className={iconButton}
+          >
+            <Search className="h-4.5 w-4.5" aria-hidden />
+          </button>
+        </Tip>
+
+        <Tip label={t('templates')}>
+          <button
+            type="button"
+            onClick={() => onOpenDialog('templates')}
+            aria-label={t('templates')}
+            className={iconButton}
+          >
+            <LayoutTemplate className="h-4.5 w-4.5" aria-hidden />
+          </button>
+        </Tip>
+
+        <ReminderBell />
+
         <Tip label={t('bases')}>
           <button
             type="button"

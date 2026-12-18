@@ -14,6 +14,9 @@ import { SettingsDialog } from './SettingsDialog';
 import { TagManagerDialog } from './TagManagerDialog';
 import { BasesWorkspace } from './BasesWorkspace';
 import { CanvasWorkspace } from './CanvasWorkspace';
+import { SearchDialog } from './SearchDialog';
+import { TemplatesDialog } from './TemplatesDialog';
+import { CommandPalette } from './CommandPalette';
 import { Toaster } from '@/components/ui/Toaster';
 import { TooltipProvider } from '@/components/ui/Tooltip';
 import { useI18n } from '@/hooks/use-i18n';
@@ -94,6 +97,23 @@ export function AppShell({ initialData }: AppShellProps) {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
+  // Ctrl/Cmd + K opens the command palette; Ctrl/Cmd + Shift + F opens advanced search.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
+      const key = event.key.toLowerCase();
+      if (!event.shiftKey && (key === 'k' || event.code === 'KeyK')) {
+        event.preventDefault();
+        setDialog('palette');
+      } else if (event.shiftKey && (key === 'f' || event.code === 'KeyF')) {
+        event.preventDefault();
+        setDialog('search');
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
   // Close mobile drawers when the viewport grows to desktop size.
   useEffect(() => {
     const query = window.matchMedia('(min-width: 1024px)');
@@ -158,6 +178,13 @@ export function AppShell({ initialData }: AppShellProps) {
         <TagManagerDialog open={dialog === 'tags'} onOpenChange={(open) => setDialog(open ? 'tags' : null)} />
         <BasesWorkspace open={dialog === 'bases'} onOpenChange={(open) => setDialog(open ? 'bases' : null)} />
         <CanvasWorkspace open={dialog === 'canvas'} onOpenChange={(open) => setDialog(open ? 'canvas' : null)} />
+        <SearchDialog open={dialog === 'search'} onOpenChange={(open) => setDialog(open ? 'search' : null)} />
+        <TemplatesDialog open={dialog === 'templates'} onOpenChange={(open) => setDialog(open ? 'templates' : null)} />
+        <CommandPalette
+          open={dialog === 'palette'}
+          onOpenChange={(open) => setDialog(open ? 'palette' : null)}
+          onOpenDialog={(kind) => setDialog(kind)}
+        />
       </div>
     </TooltipProvider>
   );

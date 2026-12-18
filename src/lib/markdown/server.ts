@@ -42,12 +42,17 @@ const ALLOWED_TAGS = [
   'mark',
   'sub',
   'sup',
+  'details',
+  'summary',
 ];
 
 const SANITIZE_OPTIONS: sanitizeHtml.IOptions = {
   allowedTags: ALLOWED_TAGS,
   allowedAttributes: {
     a: ['href', 'title', 'target', 'rel', 'data-note-id', 'data-missing', 'class', 'dir', 'style'],
+    sup: ['data-footnote', 'data-footnote-id', 'class'],
+    details: ['open', 'class', 'dir'],
+    summary: ['class', 'dir'],
     img: ['src', 'alt', 'title', 'width', 'height', 'class', 'style'],
     code: ['class'],
     pre: ['class', 'dir'],
@@ -135,6 +140,8 @@ const ALLOWED_NODE_TYPES = new Set([
   'tableCell',
   'image',
   'internalLink',
+  'details',
+  'footnoteRef',
 ]);
 
 const ALLOWED_MARKS = new Set(['bold', 'italic', 'strike', 'code', 'underline', 'link']);
@@ -205,6 +212,15 @@ function sanitizeAttrs(type: string, raw: unknown): Record<string, unknown> {
         safe.textColor = attrs.textColor;
       }
       if (typeof attrs.textAlign === 'string' && SAFE_ALIGN.has(attrs.textAlign)) safe.textAlign = attrs.textAlign;
+      break;
+    }
+    case 'details': {
+      safe.summary = asString(attrs.summary, 500) ?? '';
+      break;
+    }
+    case 'footnoteRef': {
+      safe.id = asString(attrs.id, 80) ?? '';
+      safe.text = asString(attrs.text, 2000) ?? '';
       break;
     }
     case 'image': {
@@ -288,6 +304,7 @@ function sanitizeNode(raw: unknown, depth: number, counter: { count: number }): 
     return node;
   }
   if (input.type === 'internalLink') return node;
+  if (input.type === 'footnoteRef') return node;
   if (input.type === 'horizontalRule' || input.type === 'hardBreak') return node;
 
   if (Array.isArray(input.content)) {

@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, exists, ilike, inArray, isNull, lt, ne, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, exists, gte, ilike, inArray, isNull, lt, lte, ne, or, sql } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import {
   attachments,
@@ -6,6 +6,7 @@ import {
   folders,
   noteLinks,
   noteProperties,
+  noteTemplates,
   notes,
   noteTags,
   noteVersions,
@@ -41,6 +42,7 @@ import {
 } from './shared';
 import type {
   AttachmentDTO,
+  BacklinkDTO,
   LinkStateDTO,
   NoteDetailDTO,
   NotePropertyDTO,
@@ -155,6 +157,9 @@ export async function buildNoteDetail(client: DbLike, ctx: RoleContext, row: Not
     contentMarkdown,
     pinned: row.pinned,
     favorite: row.favorite,
+    icon: row.icon ?? null,
+    coverUrl: row.coverUrl ?? null,
+    remindAt: row.remindAt ? iso(row.remindAt) : null,
     sortOrder: row.sortOrder,
     version: row.version,
     createdAt: iso(row.createdAt),
@@ -170,23 +175,41 @@ export async function buildNoteDetail(client: DbLike, ctx: RoleContext, row: Not
 export async function createNoteRecord(
   client: DbLike,
   ctx: RoleContext,
-  input: { folderId?: string | null; title?: string },
+  input: { folderId?: string | null; title?: string; templateId?: string | null },
 ): Promise<NoteRow> {
   const folder = input.folderId
     ? await requireActiveFolder(client, ctx.workspaceId, input.folderId)
     : await ensureInboxFolder(client, ctx.workspaceId, ctx.locale);
   const sortOrder = await nextSortOrder(client, ctx.workspaceId, folder.id);
   const title = (input.title ?? '').trim().slice(0, 300) || untitled(ctx.locale);
-  const emptyDoc: TiptapDoc = { type: 'doc', content: [{ type: 'paragraph' }] };
+  let contentJson: TiptapDoc = { type: 'doc', content: [{ type: 'paragraph' }] };
+  let contentHtml = '';
+  let contentMarkdown = '';
+  if (input.templateId) {
+    const [template] = await client
+      .select()
+      .from(noteTemplates)
+      .where(and(eq(noteTemplates.id, input.templateId), eq(noteTemplates.workspaceId, ctx.workspaceId)))
+      .limit(1);
+    if (!template) throw new AppError('TEMPLATE_NOT_FOUND', 'Template not found', 404);
+    contentJson = sanitizeTiptapDoc(template.contentJson) as TiptapDoc;
+    const normalized = normalizeNoteContent(template.contentHtml ?? '');
+    contentHtml = normalized.contentHtml;
+    contentMarkdown = normalized.contentMarkdown;
+    if (!template.contentHtml && template.contentJson) {
+      // Fallback for templates saved with JSON only.
+      contentMarkdown = template.contentMarkdown ?? '';
+    }
+  }
   const [row] = await client
     .insert(notes)
     .values({
       workspaceId: ctx.workspaceId,
       folderId: folder.id,
       title,
-      contentJson: emptyDoc,
-      contentHtml: '',
-      contentMarkdown: '',
+      contentJson,
+      contentHtml,
+      contentMarkdown,
       sortOrder,
       version: 1,
       createdById: ctx.userId,
@@ -197,12 +220,15 @@ export async function createNoteRecord(
     noteId: row.id,
     version: 1,
     title,
-    contentJson: emptyDoc,
-    contentHtml: '',
-    contentMarkdown: '',
+    contentJson,
+    contentHtml,
+    contentMarkdown,
     changeType: 'create',
     createdById: ctx.userId,
   });
+  if (extractInternalNoteIds(contentJson).length > 0) {
+    await syncNoteLinks(client, ctx.workspaceId, row.id, contentJson);
+  }
   return row;
 }
 
@@ -212,7 +238,7 @@ export async function createNoteRecord(
 
 export async function createNote(
   ctx: RoleContext,
-  input: { folderId?: string | null; title?: string },
+  input: { folderId?: string | null; title?: string; templateId?: string | null },
 ): Promise<NoteDetailDTO> {
   return db.transaction(async (tx) => {
     const row = await createNoteRecord(tx, ctx, input);
@@ -408,8 +434,32 @@ export async function updateNoteTitle(
 export async function setNoteFlags(
   ctx: RoleContext,
   noteId: string,
-  input: { pinned?: boolean; favorite?: boolean },
-): Promise<{ id: string; pinned: boolean; favorite: boolean }> {
+  input: {
+    pinned?: boolean;
+    favorite?: boolean;
+    icon?: string | null;
+    coverUrl?: string | null;
+    remindAt?: string | null;
+  },
+): Promise<{
+  id: string;
+  pinned: boolean;
+  favorite: boolean;
+  icon: string | null;
+  coverUrl: string | null;
+  remindAt: string | null;
+}> {
+  const icon = input.icon !== undefined ? (input.icon?.trim().slice(0, 16) || null) : undefined;
+  const coverUrl = input.coverUrl !== undefined ? (input.coverUrl?.trim() || null) : undefined;
+  let remindAt: Date | null | undefined;
+  if (input.remindAt !== undefined) {
+    if (input.remindAt === null || input.remindAt === '') remindAt = null;
+    else {
+      const parsed = new Date(input.remindAt);
+      if (Number.isNaN(parsed.getTime())) throw new AppError('VALIDATION_ERROR', 'Invalid reminder date', 422);
+      remindAt = parsed;
+    }
+  }
   return db.transaction(async (tx) => {
     const current = await requireActiveNote(tx, ctx.workspaceId, noteId);
     const [updated] = await tx
@@ -417,10 +467,28 @@ export async function setNoteFlags(
       .set({
         ...(input.pinned !== undefined ? { pinned: input.pinned } : {}),
         ...(input.favorite !== undefined ? { favorite: input.favorite } : {}),
+        ...(icon !== undefined ? { icon } : {}),
+        ...(coverUrl !== undefined ? { coverUrl } : {}),
+        ...(remindAt !== undefined ? { remindAt } : {}),
       })
       .where(eq(notes.id, noteId))
-      .returning({ id: notes.id, pinned: notes.pinned, favorite: notes.favorite });
-    return updated ?? { id: current.id, pinned: current.pinned, favorite: current.favorite };
+      .returning({
+        id: notes.id,
+        pinned: notes.pinned,
+        favorite: notes.favorite,
+        icon: notes.icon,
+        coverUrl: notes.coverUrl,
+        remindAt: notes.remindAt,
+      });
+    const row = updated ?? current;
+    return {
+      id: row.id,
+      pinned: row.pinned,
+      favorite: row.favorite,
+      icon: row.icon ?? null,
+      coverUrl: row.coverUrl ?? null,
+      remindAt: row.remindAt ? iso(row.remindAt) : null,
+    };
   });
 }
 
@@ -478,6 +546,8 @@ export async function duplicateNote(ctx: RoleContext, noteId: string): Promise<N
         contentMarkdown: normalized.contentMarkdown,
         pinned: false,
         favorite: false,
+        icon: source.icon,
+        coverUrl: source.coverUrl,
         sortOrder,
         version: 1,
         createdById: ctx.userId,
@@ -591,8 +661,14 @@ function buildFolderPaths(folderRows: Array<{ id: string; name: string; parentId
 export interface SearchOptions {
   query?: string;
   tagId?: string;
-  /** Restrict to a folder (and its subfolders). */
+  /** Restrict to a folder (and its subfolders by default). */
   folderId?: string;
+  includeSubfolders?: boolean;
+  favorite?: boolean;
+  hasAttachment?: boolean;
+  updatedFrom?: string;
+  updatedTo?: string;
+  sort?: 'relevance' | 'updatedDesc' | 'updatedAsc' | 'titleAsc';
   limit?: number;
 }
 
@@ -633,8 +709,12 @@ export async function searchNotes(
   const conditions = [eq(notes.workspaceId, ctx.workspaceId), isNull(notes.deletedAt)];
 
   if (options.folderId) {
-    const folderIds = await getSubtreeFolderIds(db, ctx.workspaceId, options.folderId);
-    conditions.push(inArray(notes.folderId, folderIds));
+    if (options.includeSubfolders === false) {
+      conditions.push(eq(notes.folderId, options.folderId));
+    } else {
+      const folderIds = await getSubtreeFolderIds(db, ctx.workspaceId, options.folderId);
+      conditions.push(inArray(notes.folderId, folderIds));
+    }
   }
   if (options.tagId) {
     conditions.push(
@@ -645,6 +725,23 @@ export async function searchNotes(
           .where(and(eq(noteTags.noteId, notes.id), eq(noteTags.tagId, options.tagId))),
       ),
     );
+  }
+  if (options.favorite) conditions.push(eq(notes.favorite, true));
+  if (options.hasAttachment) {
+    conditions.push(
+      exists(
+        db
+          .select({ one: sql`1` })
+          .from(attachments)
+          .where(and(eq(attachments.noteId, notes.id), eq(attachments.workspaceId, ctx.workspaceId))),
+      ),
+    );
+  }
+  if (options.updatedFrom) {
+    conditions.push(gte(notes.updatedAt, new Date(`${options.updatedFrom}T00:00:00.000Z`)));
+  }
+  if (options.updatedTo) {
+    conditions.push(lte(notes.updatedAt, new Date(`${options.updatedTo}T23:59:59.999Z`)));
   }
 
   const lowerQuery = q.toLocaleLowerCase('fa');
@@ -666,12 +763,18 @@ export async function searchNotes(
     if (matchCondition) conditions.push(matchCondition);
   }
 
-  const orderBy = q
-    ? [
-        sql`case when ${notes.title} ilike ${pattern} then 0 when ${notes.contentMarkdown} ilike ${pattern} then 1 else 2 end`,
-        desc(notes.updatedAt),
-      ]
-    : [desc(notes.updatedAt)];
+  const sort = options.sort ?? 'relevance';
+  const orderBy =
+    sort === 'updatedAsc'
+      ? [asc(notes.updatedAt)]
+      : sort === 'titleAsc'
+        ? [asc(notes.title), desc(notes.updatedAt)]
+        : sort === 'updatedDesc' || !q || sort !== 'relevance'
+          ? [desc(notes.updatedAt)]
+          : [
+              sql`case when ${notes.title} ilike ${pattern} then 0 when ${notes.contentMarkdown} ilike ${pattern} then 1 else 2 end`,
+              desc(notes.updatedAt),
+            ];
 
   const rows = await db
     .select({
@@ -785,6 +888,37 @@ export async function searchNotes(
       matchedNames: [...new Set(matchedNames)].slice(0, 4),
     };
   });
+}
+
+export async function listBacklinks(ctx: RoleContext, targetNoteId: string): Promise<BacklinkDTO[]> {
+  await requireActiveNote(db, ctx.workspaceId, targetNoteId);
+  const rows = await db
+    .select({ source: notes })
+    .from(noteLinks)
+    .innerJoin(notes, eq(notes.id, noteLinks.sourceNoteId))
+    .where(
+      and(
+        eq(noteLinks.targetNoteId, targetNoteId),
+        eq(notes.workspaceId, ctx.workspaceId),
+        isNull(notes.deletedAt),
+      ),
+    )
+    .orderBy(desc(notes.updatedAt))
+    .limit(100);
+  if (rows.length === 0) return [];
+  const folderRows = await db
+    .select({ id: folders.id, name: folders.name, parentId: folders.parentId })
+    .from(folders)
+    .where(and(eq(folders.workspaceId, ctx.workspaceId), isNull(folders.deletedAt)));
+  const pathFor = buildFolderPaths(folderRows);
+  return rows.map(({ source }) => ({
+    noteId: source.id,
+    title: source.title,
+    folderId: source.folderId,
+    folderPath: pathFor(source.folderId),
+    updatedAt: iso(source.updatedAt),
+    snippet: makeSnippet(source.contentMarkdown, ''),
+  }));
 }
 
 /* -------------------------------------------------------------------------- */

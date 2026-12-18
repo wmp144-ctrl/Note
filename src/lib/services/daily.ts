@@ -1,6 +1,6 @@
 import { and, asc, eq, gte, isNull, lte, sql } from 'drizzle-orm';
 import { db } from '@/lib/db';
-import { dailyNotes, notes, trashItems } from '@/lib/db/schema';
+import { dailyNotes, noteTemplates, notes, trashItems } from '@/lib/db/schema';
 import { AppError } from '@/lib/errors';
 import { buildNoteDetail, createNoteRecord } from './notes';
 import { ensureDailyFolder, formatDailyTitle } from './shared';
@@ -51,7 +51,16 @@ export async function ensureDailyNote(ctx: RoleContext, date: string): Promise<D
 
     const dailyFolder = await ensureDailyFolder(tx, ctx.workspaceId, ctx.locale);
     const title = formatDailyTitle(date, ctx.locale, ctx.calendar);
-    const note = await createNoteRecord(tx, ctx, { folderId: dailyFolder.id, title });
+    const [template] = await tx
+      .select({ id: noteTemplates.id })
+      .from(noteTemplates)
+      .where(and(eq(noteTemplates.workspaceId, ctx.workspaceId), eq(noteTemplates.isDailyDefault, true)))
+      .limit(1);
+    const note = await createNoteRecord(tx, ctx, {
+      folderId: dailyFolder.id,
+      title,
+      templateId: template?.id ?? null,
+    });
     await tx.insert(dailyNotes).values({ workspaceId: ctx.workspaceId, noteId: note.id, date });
     return {
       note: await buildNoteDetail(tx, ctx, note),

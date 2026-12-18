@@ -74,6 +74,9 @@ export interface NoteSummaryDTO {
   title: string;
   pinned: boolean;
   favorite: boolean;
+  icon?: string | null;
+  coverUrl?: string | null;
+  remindAt?: string | null;
   sortOrder: number;
   version: number;
   createdAt: string;
@@ -142,6 +145,9 @@ export interface NoteDetailDTO {
   contentMarkdown: string;
   pinned: boolean;
   favorite: boolean;
+  icon?: string | null;
+  coverUrl?: string | null;
+  remindAt?: string | null;
   sortOrder: number;
   version: number;
   createdAt: string;
@@ -159,6 +165,56 @@ export interface NoteSearchResultDTO extends NoteSummaryDTO {
   /** Which places matched: title, content, folder, tag, property, attachment. */
   matches?: string[];
   matchedNames?: string[];
+}
+
+export interface BacklinkDTO {
+  noteId: string;
+  title: string;
+  folderId: string;
+  folderPath: string[];
+  updatedAt: string;
+  snippet: string;
+}
+
+export interface SearchParamsDTO {
+  q: string;
+  folderId?: string | null;
+  includeSubfolders: boolean;
+  tagId?: string | null;
+  favorite?: boolean;
+  hasAttachment?: boolean;
+  updatedFrom?: string;
+  updatedTo?: string;
+  sort: 'relevance' | 'updatedDesc' | 'updatedAsc' | 'titleAsc';
+  limit: number;
+}
+
+export interface SavedSearchDTO {
+  id: string;
+  name: string;
+  params: SearchParamsDTO;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface NoteTemplateDTO {
+  id: string;
+  name: string;
+  description: string;
+  contentJson: TiptapDoc;
+  contentHtml: string;
+  contentMarkdown: string;
+  isDailyDefault: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ReminderDTO {
+  noteId: string;
+  title: string;
+  kind: 'note' | 'property';
+  label: string;
+  dueAt: string | null;
 }
 
 export interface DailyEntryDTO {
@@ -204,7 +260,13 @@ export interface NoteVersionDetailDTO extends NoteVersionDTO {
 
 /* ---------------------------------- Bases --------------------------------- */
 
-export type BaseViewType = 'table' | 'cards' | 'list' | 'calendar';
+export type BaseViewType = 'table' | 'cards' | 'list' | 'calendar' | 'gallery' | 'board';
+export type BaseSummaryKind = 'count' | 'sum' | 'avg' | 'min' | 'max' | 'filled';
+export interface BaseSavedViewDTO {
+  id: string;
+  name: string;
+  config: Omit<BaseConfigDTO, 'savedViews' | 'activeViewId'>;
+}
 
 export type BaseFilterOperator =
   | 'contains'
@@ -243,6 +305,12 @@ export interface BaseConfigDTO {
   sorts: BaseSort[];
   /** Date property used by the calendar view (`prop:<id>`, `createdAt`, `updatedAt`, or `dailyDate`). */
   calendarDateKey: string;
+  /** Group rows by folder, tag, date or property; 'none' disables grouping. */
+  groupBy: string;
+  /** Footer/group summary per column key. */
+  summaries: Record<string, BaseSummaryKind>;
+  savedViews: BaseSavedViewDTO[];
+  activeViewId: string | null;
 }
 
 export interface BaseDTO {
@@ -260,6 +328,7 @@ export interface BaseRowDTO {
   title: string;
   folderId: string;
   folderPath: string[];
+  coverUrl?: string | null;
   tags: TagDTO[];
   properties: Record<string, unknown>;
   pinned: boolean;
@@ -308,9 +377,20 @@ export interface CanvasViewportDTO {
   zoom: number;
 }
 
+export interface CanvasGroupDTO {
+  id: string;
+  title: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  color?: string;
+}
+
 export interface CanvasDataDTO {
   cards: CanvasCardDTO[];
   edges: CanvasEdgeDTO[];
+  groups?: CanvasGroupDTO[];
   viewport: CanvasViewportDTO;
 }
 

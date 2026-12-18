@@ -31,6 +31,26 @@ export function createMarkdownConverter(): TurndownService {
       return `[${label}](note://${noteId})`;
     },
   });
+  turndown.addRule('footnoteRef', {
+    filter: (node) =>
+      node.nodeName === 'SUP' && Boolean((node as HTMLElement).getAttribute('data-footnote') !== null),
+    replacement: (_content, node) => {
+      const text = (node as HTMLElement).getAttribute('data-footnote') ?? '';
+      const escaped = text.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      return `<sup data-footnote="${escaped}"></sup>`;
+    },
+  });
+  turndown.addRule('collapsibleSection', {
+    filter: (node) => node.nodeName === 'DETAILS',
+    replacement: (_content, node) => {
+      const element = node as HTMLElement;
+      const summary = element.querySelector(':scope > summary')?.textContent?.trim() ?? '';
+      const clone = element.cloneNode(true) as HTMLElement;
+      clone.querySelectorAll(':scope > summary').forEach((item) => item.remove());
+      const inner = turndown.turndown(clone.innerHTML).trim();
+      return `\n\n<details>\n<summary>${summary.replace(/</g, '&lt;')}</summary>\n\n${inner}\n\n</details>\n\n`;
+    },
+  });
   return turndown;
 }
 
@@ -42,6 +62,9 @@ export function createMarkdownConverter(): TurndownService {
  */
 export function simplifyHtmlForMarkdown(html: string): string {
   let result = html.trim();
+
+  // Empty <sup> nodes are dropped by Turndown's DOM walker; give them temporary content so the rule runs.
+  result = result.replace(/<sup\b([^>]*\bdata-footnote="[^"]*"[^>]*)>\s*<\/sup>/gi, '<sup$1>•</sup>');
 
   result = result.replace(/<table(\s[^>]*)?>([\s\S]*?)<\/table>/gi, (match, attrs: string | undefined, inner: string) => {
     if (!/<tr\b/i.test(inner)) return match;

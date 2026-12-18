@@ -38,6 +38,9 @@ export type ErrorCode =
   | 'INVALID_CREDENTIALS'
   | 'UNAUTHORIZED'
   | 'ASSET_IN_USE'
+  | 'TEMPLATE_NOT_FOUND'
+  | 'TEMPLATE_EXISTS'
+  | 'SAVED_SEARCH_EXISTS'
   | 'INTERNAL_ERROR';
 
 export class AppError extends Error {

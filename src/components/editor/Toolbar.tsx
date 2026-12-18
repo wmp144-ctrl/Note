@@ -1,12 +1,13 @@
 'use client';
 
-import { useEffect, useReducer } from 'react';
+import { useEffect, useReducer, useState } from 'react';
 import type { Editor } from '@tiptap/react';
 import {
   ArrowLeftRight,
   Bold,
   Code,
   Columns3,
+  FileText,
   ImagePlus,
   Italic,
   Link2,
@@ -19,6 +20,7 @@ import {
   SquareCode,
   StickyNote,
   Strikethrough,
+  Superscript,
   Table2,
   Trash2,
   Underline as UnderlineIcon,
@@ -26,6 +28,8 @@ import {
 } from 'lucide-react';
 import { useI18n } from '@/hooks/use-i18n';
 import { Tip } from '@/components/ui/Tooltip';
+import { Modal } from '@/components/ui/Modal';
+import { Button, inputClass } from '@/components/ui/Button';
 import { cn } from '@/lib/utils';
 import type { TextDirectionValue } from './extensions/text-direction';
 import { TableToolbar } from './TableToolbar';
@@ -68,6 +72,8 @@ function ToolButton({ label, active, disabled, onClick, children }: ToolButtonPr
 export function Toolbar({ editor, onOpenDialog }: ToolbarProps) {
   const { t } = useI18n();
   const [, force] = useReducer((value: number) => value + 1, 0);
+  const [insertDialog, setInsertDialog] = useState<'details' | 'footnote' | null>(null);
+  const [insertValue, setInsertValue] = useState('');
 
   useEffect(() => {
     if (!editor) return;
@@ -193,7 +199,50 @@ export function Toolbar({ editor, onOpenDialog }: ToolbarProps) {
         <ToolButton label={t('toolbarTable')} onClick={() => editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()}>
           <Table2 className="h-4 w-4" aria-hidden />
         </ToolButton>
+        <ToolButton
+          label={t('toolbarDetails')}
+          onClick={() => {
+            setInsertValue('');
+            setInsertDialog('details');
+          }}
+        >
+          <FileText className="h-4 w-4" aria-hidden />
+        </ToolButton>
+        <ToolButton
+          label={t('toolbarFootnote')}
+          onClick={() => {
+            setInsertValue('');
+            setInsertDialog('footnote');
+          }}
+        >
+          <Superscript className="h-4 w-4" aria-hidden />
+        </ToolButton>
       </div>
+
+      {editor.isActive('codeBlock') ? (
+        <>
+          <span className="mx-0.5 hidden h-5 w-px bg-line sm:block" aria-hidden />
+          <select
+            aria-label={t('codeLanguage')}
+            title={t('codeLanguage')}
+            value={(editor.getAttributes('codeBlock').language as string) ?? ''}
+            onChange={(event) =>
+              editor.chain().focus().updateAttributes('codeBlock', { language: event.target.value || null }).run()
+            }
+            className="h-8 rounded-lg border border-line bg-surface px-2 text-xs text-ink outline-none focus:border-primary"
+          >
+            <option value="">{t('codeLanguage')}</option>
+            <option value="js">JavaScript</option>
+            <option value="ts">TypeScript</option>
+            <option value="json">JSON</option>
+            <option value="html">HTML</option>
+            <option value="css">CSS</option>
+            <option value="python">Python</option>
+            <option value="sql">SQL</option>
+            <option value="bash">Bash</option>
+          </select>
+        </>
+      ) : null}
 
       {editor.isActive('table') ? (
         <>
@@ -238,6 +287,61 @@ export function Toolbar({ editor, onOpenDialog }: ToolbarProps) {
       </div>
     </div>
     {editor.isActive('table') ? <TableToolbar editor={editor} /> : null}
+    <Modal
+      open={insertDialog !== null}
+      onOpenChange={(open) => {
+        if (!open) setInsertDialog(null);
+      }}
+      title={insertDialog === 'details' ? t('toolbarDetails') : t('toolbarFootnote')}
+      size="sm"
+      footer={
+        <>
+          <Button variant="ghost" size="sm" onClick={() => setInsertDialog(null)}>
+            {t('cancel')}
+          </Button>
+          <Button
+            variant="primary"
+            size="sm"
+            disabled={!insertValue.trim()}
+            onClick={() => {
+              const value = insertValue.trim();
+              if (!value) return;
+              if (insertDialog === 'details') {
+                editor.chain().focus().insertContent({ type: 'details', attrs: { summary: value }, content: [{ type: 'paragraph' }] }).run();
+              } else {
+                editor.chain().focus().insertContent({ type: 'footnoteRef', attrs: { id: crypto.randomUUID(), text: value } }).run();
+              }
+              setInsertDialog(null);
+            }}
+          >
+            {t('insert')}
+          </Button>
+        </>
+      }
+    >
+      <label className="block text-xs font-medium text-muted">
+        {insertDialog === 'details' ? t('detailsSummary') : t('footnoteText')}
+        <input
+          autoFocus
+          value={insertValue}
+          onChange={(event) => setInsertValue(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' && insertValue.trim()) {
+              event.preventDefault();
+              const value = insertValue.trim();
+              if (insertDialog === 'details') {
+                editor.chain().focus().insertContent({ type: 'details', attrs: { summary: value }, content: [{ type: 'paragraph' }] }).run();
+              } else {
+                editor.chain().focus().insertContent({ type: 'footnoteRef', attrs: { id: crypto.randomUUID(), text: value } }).run();
+              }
+              setInsertDialog(null);
+            }
+          }}
+          placeholder={insertDialog === 'details' ? t('detailsSummaryPlaceholder') : t('footnoteTextPlaceholder')}
+          className={cn(inputClass, 'mt-1.5')}
+        />
+      </label>
+    </Modal>
     </div>
   );
 }

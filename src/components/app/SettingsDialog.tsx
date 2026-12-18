@@ -190,7 +190,7 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
   const [tab, setTab] = useState<SettingsTab>('appearance');
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
-  const [busyAction, setBusyAction] = useState<'backup' | 'restore' | 'zip' | 'import' | null>(null);
+  const [busyAction, setBusyAction] = useState<'backup' | 'restore' | 'zip' | 'workspace' | 'import' | null>(null);
   const [importFolderId, setImportFolderId] = useState<string>('');
   const [pendingRestore, setPendingRestore] = useState<{ fileName: string; backup: Record<string, unknown> } | null>(null);
   const [restoreMode, setRestoreMode] = useState<'merge' | 'replace'>('merge');
@@ -278,6 +278,25 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
     }
   };
 
+  const handleWorkspaceZip = async () => {
+    if (busyAction) return;
+    setBusyAction('workspace');
+    try {
+      const response = await fetch('/api/export/workspace', { cache: 'no-store' });
+      if (!response.ok) throw new Error('export failed');
+      const blob = await response.blob();
+      const name = fileNameFromDisposition(
+        response.headers.get('Content-Disposition'),
+        `negar-workspace-${new Date().toISOString().slice(0, 10)}.zip`,
+      );
+      downloadBlob(blob, name);
+    } catch (error) {
+      toast.error(errorMessage(error, locale));
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
   const handleRestoreFile = async (file: File | null) => {
     if (!file) return;
     try {
@@ -318,13 +337,55 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
     let imported = 0;
     let failed = 0;
     try {
-      for (const file of Array.from(fileList)) {
+      const { htmlToImportPayload, markdownToImportPayload } = await import('@/lib/import-client');
+      const files = Array.from(fileList);
+      for (const file of files) {
+        if (/\.zip$/i.test(file.name)) {
+          try {
+            const JSZip = (await import('jszip')).default;
+            const archive = await JSZip.loadAsync(await file.arrayBuffer());
+            const entries: Array<{ path: string; title: string; contentJson: Record<string, unknown>; contentHtml: string }> = [];
+            const archiveFiles = Object.values(archive.files).filter(
+              (entry) =>
+                !entry.dir &&
+                /\.(md|markdown|txt|html|htm)$/i.test(entry.name) &&
+                !/(^|\/)(__MACOSX|\.git|\.obsidian|node_modules)\//.test(entry.name),
+            );
+            for (const entry of archiveFiles.slice(0, 500)) {
+              const text = await entry.async('string');
+              const isHtml = /\.html?$/i.test(entry.name);
+              const payload = isHtml ? htmlToImportPayload(text) : markdownToImportPayload(text);
+              const base = entry.name.split('/').pop() ?? entry.name;
+              entries.push({
+                path: entry.name,
+                title: base.replace(/\.(md|markdown|txt|html|htm)$/i, '').trim() || t('untitled'),
+                contentJson: payload.contentJson,
+                contentHtml: payload.contentHtml,
+              });
+            }
+            if (entries.length === 0) {
+              toast.error(t('importEmpty'));
+              continue;
+            }
+            for (let index = 0; index < entries.length; index += 50) {
+              const chunk = entries.slice(index, index + 50);
+              const result = await apiFetch<{ imported: number }>('/api/import/batch', {
+                method: 'POST',
+                body: { entries: chunk, preserveFolders: true },
+              });
+              imported += result.imported;
+            }
+          } catch {
+            failed += 1;
+          }
+          continue;
+        }
         try {
-          const markdown = await file.text();
-          // Loaded lazily: the Tiptap HTML generator only runs in the browser.
-          const { markdownToImportPayload } = await import('@/lib/import-client');
-          const payload = markdownToImportPayload(markdown);
-          const title = file.name.replace(/\.(md|markdown|txt)$/i, '').trim() || t('untitled');
+          const isHtml = /\.html?$/i.test(file.name);
+          const payload = isHtml
+            ? htmlToImportPayload(await file.text())
+            : markdownToImportPayload(await file.text());
+          const title = file.name.replace(/\.(md|markdown|txt|html|htm)$/i, '').trim() || t('untitled');
           await apiFetch('/api/import/markdown', {
             method: 'POST',
             body: {
@@ -340,7 +401,7 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
         }
       }
       await refreshAfterDataChange();
-      if (imported > 0) toast.success(t('settingsImportDone', { count: imported }));
+      if (imported > 0) toast.success(t('importBatchSuccess', { count: imported }));
       if (failed > 0) toast.error(t('settingsImportFailed'));
     } finally {
       setBusyAction(null);
@@ -619,7 +680,12 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
                 <FileArchive className="h-4 w-4" aria-hidden />
                 {t('settingsExportMarkdownZip')}
               </Button>
+              <Button variant="secondary" onClick={() => void handleWorkspaceZip()} loading={busyAction === 'workspace'} disabled={Boolean(busyAction)}>
+                <FileArchive className="h-4 w-4" aria-hidden />
+                {t('exportWorkspace')}
+              </Button>
             </div>
+            <p className="mt-1.5 text-[11px] leading-5 text-muted">{t('exportWorkspaceHint')}</p>
           </SectionCard>
 
           <SectionCard icon={<Upload className="h-4 w-4" aria-hidden />} title={t('settingsRestoreBackup')}>
@@ -686,7 +752,7 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
             ) : null}
           </SectionCard>
 
-          <SectionCard icon={<FileText className="h-4 w-4" aria-hidden />} title={t('settingsImportMarkdown')} hint={t('settingsImportHint')}>
+          <SectionCard icon={<FileText className="h-4 w-4" aria-hidden />} title={t('settingsImportMarkdown')} hint={t('importFormats')}>
             <div>
               <label htmlFor="settings-import-folder" className={labelClass}>
                 {t('baseScopeFolder')}
@@ -710,7 +776,7 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
             <input
               ref={importInputRef}
               type="file"
-              accept=".md,.markdown,.txt,text/markdown,text/plain"
+              accept=".md,.markdown,.txt,.html,.htm,.zip,text/markdown,text/html,application/zip"
               multiple
               className="hidden"
               onChange={(event) => void handleImportFiles(event.target.files)}

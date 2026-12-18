@@ -28,6 +28,7 @@ export const updateFolderSchema = z
 export const createNoteSchema = z.object({
   folderId: uuid.nullable().optional(),
   title: z.string().max(300).optional(),
+  templateId: uuid.nullable().optional(),
 });
 
 export const saveNoteSchema = z.object({
@@ -45,10 +46,31 @@ export const noteMetaSchema = z
   .object({
     pinned: z.boolean().optional(),
     favorite: z.boolean().optional(),
+    icon: z.string().max(16).nullable().optional(),
+    coverUrl: z
+      .string()
+      .max(2048)
+      .nullable()
+      .optional()
+      .refine(
+        (value) =>
+          value === null ||
+          value === undefined ||
+          value === '' ||
+          /^(https?:\/\/|\/api\/attachments\/[0-9a-f-]{36}\/content(?:[?#].*)?$)/i.test(value),
+        'Invalid cover URL',
+      ),
+    remindAt: z.string().datetime({ offset: true }).nullable().optional(),
   })
-  .refine((data) => data.pinned !== undefined || data.favorite !== undefined, {
-    message: 'No changes supplied',
-  });
+  .refine(
+    (data) =>
+      data.pinned !== undefined ||
+      data.favorite !== undefined ||
+      data.icon !== undefined ||
+      data.coverUrl !== undefined ||
+      data.remindAt !== undefined,
+    { message: 'No changes supplied' },
+  );
 
 export const moveSchema = z.discriminatedUnion('mode', [
   z.object({
@@ -173,10 +195,11 @@ export const baseFilterSchema = z.object({
   value: z.string().max(500).default(''),
 });
 
-export const baseConfigSchema = z.object({
+const summaryKind = z.enum(['count', 'sum', 'avg', 'min', 'max', 'filled']);
+const baseViewPortionSchema = z.object({
   folderIds: z.array(uuid).max(2000).nullable().default(null),
   includeSubfolders: z.boolean().default(true),
-  view: z.enum(['table', 'cards', 'list', 'calendar']).default('table'),
+  view: z.enum(['table', 'cards', 'list', 'calendar', 'gallery', 'board']).default('table'),
   columns: z.array(propKey).max(200).default(['title', 'folder', 'tags', 'updatedAt']),
   columnWidths: z.record(z.string(), z.number().int().min(60).max(900)).default({}),
   filters: z.array(baseFilterSchema).max(30).default([]),
@@ -186,6 +209,22 @@ export const baseConfigSchema = z.object({
     .max(5)
     .default([]),
   calendarDateKey: baseFilterKey.default('updatedAt'),
+  groupBy: z.union([z.literal('none'), baseFilterKey]).default('none'),
+  summaries: z.record(z.string(), summaryKind).default({}),
+});
+
+export const baseConfigSchema = baseViewPortionSchema.extend({
+  savedViews: z
+    .array(
+      z.object({
+        id: z.string().min(1).max(80),
+        name: z.string().trim().min(1).max(80),
+        config: baseViewPortionSchema,
+      }),
+    )
+    .max(20)
+    .default([]),
+  activeViewId: z.string().max(80).nullable().default(null),
 });
 
 export const createBaseSchema = z.object({
@@ -233,9 +272,20 @@ export const canvasEdgeSchema = z.object({
   color: z.string().max(40).optional(),
 });
 
+export const canvasGroupSchema = z.object({
+  id: z.string().min(1).max(80),
+  title: z.string().max(120).default(''),
+  x: finite,
+  y: finite,
+  width: finite.min(160).max(6000),
+  height: finite.min(120).max(6000),
+  color: z.string().max(40).optional(),
+});
+
 export const canvasDataSchema = z.object({
   cards: z.array(canvasCardSchema).max(500).default([]),
   edges: z.array(canvasEdgeSchema).max(1000).default([]),
+  groups: z.array(canvasGroupSchema).max(200).default([]),
   viewport: z
     .object({ x: finite, y: finite, zoom: z.number().min(0.2).max(3) })
     .default({ x: 0, y: 0, zoom: 1 }),
@@ -262,6 +312,78 @@ export const importMarkdownSchema = z.object({
   folderId: uuid.nullable().optional(),
   contentJson: z.object({ type: z.literal('doc') }).passthrough(),
   contentHtml: z.string().max(4_000_000),
+});
+
+export const importBatchEntrySchema = z.object({
+  path: z.string().max(1000).optional(),
+  title: z.string().trim().min(1).max(300),
+  contentJson: z.object({ type: z.literal('doc') }).passthrough(),
+  contentHtml: z.string().max(4_000_000),
+});
+
+export const importBatchSchema = z.object({
+  entries: z.array(importBatchEntrySchema).min(1).max(500),
+  preserveFolders: z.boolean().default(true),
+});
+
+/* --------------------------- Templates & searches ------------------------- */
+
+export const templateContentSchema = z.object({
+  contentJson: z.object({ type: z.literal('doc') }).passthrough(),
+  contentHtml: z.string().max(4_000_000),
+});
+
+export const createTemplateSchema = z.object({
+  name: z.string().trim().min(1).max(120),
+  description: z.string().max(500).optional(),
+  ...templateContentSchema.shape,
+  isDailyDefault: z.boolean().optional(),
+});
+
+export const updateTemplateSchema = z
+  .object({
+    name: z.string().trim().min(1).max(120).optional(),
+    description: z.string().max(500).optional(),
+    contentJson: z.object({ type: z.literal('doc') }).passthrough().optional(),
+    contentHtml: z.string().max(4_000_000).optional(),
+    isDailyDefault: z.boolean().optional(),
+  })
+  .refine((data) => Object.keys(data).length > 0, { message: 'No changes supplied' });
+
+export const searchParamsSchema = z.object({
+  q: z.string().max(200).default(''),
+  folderId: uuid.nullable().optional(),
+  includeSubfolders: z.boolean().default(true),
+  tagId: uuid.nullable().optional(),
+  favorite: z.boolean().optional(),
+  hasAttachment: z.boolean().optional(),
+  updatedFrom: dateString.optional(),
+  updatedTo: dateString.optional(),
+  sort: z.enum(['relevance', 'updatedDesc', 'updatedAsc', 'titleAsc']).default('relevance'),
+  limit: z.number().int().min(1).max(200).default(60),
+});
+
+export const saveSearchSchema = z.object({
+  name: z.string().trim().min(1).max(80),
+  params: searchParamsSchema,
+});
+
+export const bulkActionSchema = z.object({
+  noteIds: z.array(uuid).min(1).max(500),
+  action: z.discriminatedUnion('type', [
+    z.object({ type: z.literal('move'), folderId: uuid }),
+    z.object({ type: z.literal('addTags'), tagIds: z.array(uuid).max(50) }),
+    z.object({ type: z.literal('removeTags'), tagIds: z.array(uuid).max(50) }),
+    z.object({ type: z.literal('delete') }),
+    z.object({ type: z.literal('favorite'), value: z.boolean() }),
+    z.object({ type: z.literal('pin'), value: z.boolean() }),
+    z.object({ type: z.literal('setProperty'), definitionId: uuid, value: z.unknown() }),
+  ]),
+});
+
+export const exportNotesSchema = z.object({
+  noteIds: z.array(uuid).min(1).max(500),
+  format: z.enum(['md', 'html']).default('md'),
 });
 
 export const restoreBackupSchema = z.object({
@@ -294,7 +416,7 @@ export const dailyRangeSchema = z.object({
 
 export const dateParamSchema = dateString;
 
-export function parseOrThrow<T>(schema: z.ZodType<T>, data: unknown): T {
+export function parseOrThrow<S extends z.ZodTypeAny>(schema: S, data: unknown): z.output<S> {
   const result = schema.safeParse(data);
   if (!result.success) {
     throw result.error;

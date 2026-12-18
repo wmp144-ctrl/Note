@@ -21,7 +21,7 @@ const ALLOWED_CANVAS_IMAGE_TYPES = new Set([
   'image/avif',
 ]);
 
-const EMPTY_DATA: CanvasDataDTO = { cards: [], edges: [], viewport: { x: 0, y: 0, zoom: 1 } };
+const EMPTY_DATA: CanvasDataDTO = { cards: [], edges: [], groups: [], viewport: { x: 0, y: 0, zoom: 1 } };
 
 function normalizeData(raw: unknown): CanvasDataDTO {
   const input = (raw ?? {}) as Partial<CanvasDataDTO>;
@@ -29,6 +29,17 @@ function normalizeData(raw: unknown): CanvasDataDTO {
   return {
     cards: Array.isArray(input.cards) ? input.cards : [],
     edges: Array.isArray(input.edges) ? input.edges : [],
+    groups: Array.isArray(input.groups)
+      ? input.groups.map((group) => ({
+          id: String(group.id),
+          title: String(group.title ?? '').slice(0, 120),
+          x: Number.isFinite(group.x) ? group.x : 0,
+          y: Number.isFinite(group.y) ? group.y : 0,
+          width: Number.isFinite(group.width) ? Math.max(160, group.width) : 480,
+          height: Number.isFinite(group.height) ? Math.max(120, group.height) : 320,
+          ...(typeof group.color === 'string' ? { color: group.color.slice(0, 40) } : {}),
+        }))
+      : [],
     viewport: {
       x: Number.isFinite(viewport.x) ? viewport.x : 0,
       y: Number.isFinite(viewport.y) ? viewport.y : 0,

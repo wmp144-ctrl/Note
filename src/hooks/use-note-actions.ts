@@ -16,13 +16,14 @@ export function useNoteActions() {
   const createNote = useCallback(
     async (
       folderId?: string | null,
-      options?: { title?: string; newTab?: boolean; silent?: boolean },
+      options?: { title?: string; newTab?: boolean; silent?: boolean; templateId?: string | null },
     ): Promise<NoteDetailDTO> => {
       const { note } = await apiFetch<{ note: NoteDetailDTO }>('/api/notes', {
         method: 'POST',
         body: {
           folderId: folderId ?? null,
           ...(options?.title ? { title: options.title } : {}),
+          ...(options?.templateId ? { templateId: options.templateId } : {}),
         },
       });
       await refresh();

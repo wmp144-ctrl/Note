@@ -682,3 +682,102 @@ button:disabled {
 .dark-light-amber {
   background: #fffbeb;
 }
+
+/* --------------------------- Stage 3 editor features ---------------------- */
+
+.ProseMirror {
+  counter-reset: footnote;
+}
+
+.footnote-ref {
+  color: var(--primary);
+  font-weight: 700;
+  font-size: 0.72em;
+  vertical-align: super;
+  cursor: help;
+}
+
+.footnote-ref::after {
+  counter-increment: footnote;
+  content: counter(footnote);
+}
+
+.negar-details {
+  margin: 0.75rem 0;
+  border: 1px solid var(--line);
+  border-radius: 0.9rem;
+  background: color-mix(in srgb, var(--surface-2) 45%, transparent);
+  padding: 0.55rem 0.85rem;
+}
+
+.negar-details > summary {
+  cursor: pointer;
+  font-weight: 700;
+  color: var(--ink);
+  padding: 0.15rem 0;
+}
+
+.negar-details > .details-content {
+  margin-top: 0.55rem;
+  border-top: 1px dashed var(--line);
+  padding-top: 0.55rem;
+}
+
+.tok-keyword {
+  color: #c084fc;
+  font-weight: 600;
+}
+
+.tok-string {
+  color: #86efac;
+}
+
+.tok-number {
+  color: #fbbf24;
+}
+
+.tok-comment {
+  color: #94a3b8;
+  font-style: italic;
+}
+
+.ProseMirror pre.code-block,
+.ProseMirror pre {
+  direction: ltr;
+  text-align: left;
+  background: #0f172a;
+  color: #e2e8f0;
+  border-radius: 0.9rem;
+  padding: 0.85rem 1rem;
+  overflow-x: auto;
+  font-family: 'JetBrains Mono Variable', ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.84rem;
+  line-height: 1.75;
+}
+
+:root[data-theme='dark'] .ProseMirror pre.code-block,
+:root[data-theme='dark'] .ProseMirror pre {
+  background: #0a1019;
+  border: 1px solid var(--line);
+}
+
+.ProseMirror sup[data-footnote] {
+  color: var(--primary);
+}
+
+@media print {
+  aside {
+    display: none !important;
+  }
+  .scrollbar-thin {
+    overflow: visible !important;
+  }
+  .h-dvh,
+  .h-full {
+    height: auto !important;
+  }
+  .ProseMirror pre.code-block,
+  .ProseMirror pre {
+    white-space: pre-wrap;
+  }
+}
