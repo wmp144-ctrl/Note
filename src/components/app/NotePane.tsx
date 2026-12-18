@@ -404,10 +404,22 @@ export function NotePane({ noteId, active }: NotePaneProps) {
   useEffect(() => {
     if (reloadTick !== lastTickRef.current) {
       lastTickRef.current = reloadTick;
+      // Never discard unsaved edits or a recovered draft. Keep them locally; the next
+      // save gets VERSION_CONFLICT and the user can choose which version to keep.
+      if (
+        dirtyRef.current ||
+        savingRef.current ||
+        statusRef.current === 'unsaved' ||
+        statusRef.current === 'saving' ||
+        statusRef.current === 'conflict'
+      ) {
+        persistDraft();
+        return;
+      }
       removeLocalDraft(noteId);
       void loadNote();
     }
-  }, [reloadTick, loadNote, noteId]);
+  }, [reloadTick, loadNote, noteId, persistDraft]);
 
   // Warn before closing the page with unsaved changes.
   useEffect(() => {
@@ -574,13 +586,27 @@ export function NotePane({ noteId, active }: NotePaneProps) {
     }
   };
 
-  // Attachments panel can insert an uploaded image into the editor body.
+  // Attachments panel can insert an uploaded image into the active note's editor body.
   useEffect(() => {
     const onInsertImage = (event: Event) => {
-      const detail = (event as CustomEvent<{ url?: string; alt?: string }>).detail;
+      const detail = (event as CustomEvent<{ url?: string; alt?: string; noteId?: string }>).detail;
       if (!detail?.url) return;
+      if (!active) return;
+      if (detail.noteId !== undefined && detail.noteId !== noteId) return;
       const editor = editorRef.current;
       if (!editor) return;
+      if (modeRef.current === 'source') {
+        // Keep pending Markdown source edits before switching back to the rich editor.
+        if (sourceEditedRef.current) {
+          try {
+            editor.commands.setContent(markdownToHtml(sourceMarkdownRef.current), false);
+            sourceEditedRef.current = false;
+          } catch {
+            toast.error(tRef.current('saveErrorToast'));
+            return;
+          }
+        }
+      }
       if (modeRef.current !== 'edit') {
         modeRef.current = 'edit';
         setMode('edit');
@@ -594,7 +620,25 @@ export function NotePane({ noteId, active }: NotePaneProps) {
     };
     window.addEventListener('negar:insert-image', onInsertImage);
     return () => window.removeEventListener('negar:insert-image', onInsertImage);
-  }, [markDirty]);
+  }, [active, markDirty, noteId]);
+
+  // Export asks the active editor to flush pending edits before the server renders the file.
+  useEffect(() => {
+    const onFlush = (event: Event) => {
+      const detail = (event as CustomEvent<{ noteId?: string; done?: (ok: boolean) => void }>).detail;
+      const done = detail?.done;
+      if (!done || detail.noteId !== noteId || !active) return;
+      if (!dirtyRef.current && statusRef.current === 'saved') {
+        done(true);
+        return;
+      }
+      void saveNowRef.current('manual', { silent: true }).then(() => {
+        done(statusRef.current === 'saved' && !dirtyRef.current);
+      });
+    };
+    window.addEventListener('negar:flush-note', onFlush);
+    return () => window.removeEventListener('negar:flush-note', onFlush);
+  }, [active, noteId]);
 
   const handleUseServer = () => {
     const latest = conflictNoteRef.current;

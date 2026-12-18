@@ -23,7 +23,7 @@ import {
 import { Modal } from '@/components/ui/Modal';
 import { Button, selectClass } from '@/components/ui/Button';
 import { useI18n } from '@/hooks/use-i18n';
-import { apiFetch, errorMessage } from '@/lib/api-client';
+import { ApiError, apiFetch, errorMessage } from '@/lib/api-client';
 import { toast } from '@/stores/toast-store';
 import { useUiStore } from '@/stores/ui-store';
 import { useWorkspaceStore } from '@/stores/workspace-store';
@@ -96,36 +96,69 @@ export function CanvasWorkspace({ open, onOpenChange }: CanvasWorkspaceProps) {
   const [uploadingImage, setUploadingImage] = useState(false);
 
   const dataRef = useRef<CanvasDataDTO>(EMPTY_DATA);
+  /** ID of the Canvas that dataRef/title belong to. Set synchronously on switch. */
   const canvasIdRef = useRef<string | null>(null);
+  const canvasVersionRef = useRef(1);
   const surfaceRef = useRef<HTMLDivElement | null>(null);
   const saveTimerRef = useRef<number | null>(null);
   const titleTimerRef = useRef<number | null>(null);
-  const pendingTitleRef = useRef<string | null>(null);
+  const pendingDataRef = useRef<{ id: string; data: CanvasDataDTO } | null>(null);
+  const pendingTitleRef = useRef<{ id: string; title: string } | null>(null);
+  const loadSeqRef = useRef(0);
+  const patchQueueRef = useRef<Promise<unknown>>(Promise.resolve());
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const dragRef = useRef<{ mode: 'pan'; startX: number; startY: number; originX: number; originY: number } | null>(null);
-  canvasIdRef.current = canvas?.id ?? null;
 
   const notesById = useMemo(() => new Map(notes.map((note) => [note.id, note])), [notes]);
 
+  /** Sends PATCH requests in order and reads the latest version at send time. */
+  const patchCanvas = useCallback((id: string, body: Record<string, unknown>): Promise<CanvasDTO> => {
+    const run = async (): Promise<CanvasDTO> => {
+      const payload = { ...body, baseVersion: canvasVersionRef.current };
+      let result: { canvas: CanvasDTO };
+      try {
+        result = await apiFetch<{ canvas: CanvasDTO }>(`/api/canvases/${id}`, { method: 'PATCH', body: payload });
+      } catch (error) {
+        if (error instanceof ApiError && (error.code === 'NETWORK_ERROR' || error.status >= 500)) {
+          await new Promise((resolve) => window.setTimeout(resolve, 400));
+          result = await apiFetch<{ canvas: CanvasDTO }>(`/api/canvases/${id}`, { method: 'PATCH', body: payload });
+        } else {
+          throw error;
+        }
+      }
+      canvasVersionRef.current = result.canvas.version;
+      return result.canvas;
+    };
+    const next = patchQueueRef.current.then(run, run);
+    patchQueueRef.current = next.catch(() => undefined);
+    return next;
+  }, []);
+
   const persistData = useCallback(async () => {
-    const id = canvasIdRef.current;
-    const payload = dataRef.current;
-    if (!id) return;
-    setSaveState('saving');
+    const pending = pendingDataRef.current;
+    pendingDataRef.current = null;
+    if (!pending) return;
+    const { id, data: payload } = pending;
+    if (canvasIdRef.current === id) setSaveState('saving');
     try {
-      const { canvas: saved } = await apiFetch<{ canvas: CanvasDTO }>(`/api/canvases/${id}`, {
-        method: 'PATCH',
-        body: { data: payload },
-      });
+      const saved = await patchCanvas(id, { data: payload });
       setCanvases((list) =>
-        list.map((item) => (item.id === saved.id ? { ...item, title: item.title, updatedAt: saved.updatedAt } : item)),
+        list.map((item) => (item.id === saved.id ? { ...item, updatedAt: saved.updatedAt } : item)),
       );
-      setSaveState('saved');
+      setCanvas((current) =>
+        current && current.id === saved.id
+          ? { ...current, updatedAt: saved.updatedAt, version: saved.version }
+          : current,
+      );
+      if (canvasIdRef.current === id && !pendingDataRef.current && !saveTimerRef.current) {
+        setSaveState('saved');
+      }
     } catch (error) {
-      setSaveState('error');
+      if (!pendingDataRef.current && canvasIdRef.current === id) pendingDataRef.current = pending;
+      if (canvasIdRef.current === id) setSaveState('error');
       toast.error(errorMessage(error, locale));
     }
-  }, [locale]);
+  }, [locale, patchCanvas]);
 
   const scheduleSave = useCallback(() => {
     if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
@@ -138,10 +171,13 @@ export function CanvasWorkspace({ open, onOpenChange }: CanvasWorkspaceProps) {
 
   const updateData = useCallback(
     (updater: (previous: CanvasDataDTO) => CanvasDataDTO, immediate = false) => {
+      const id = canvasIdRef.current;
+      if (!id) return;
       const next = updater(dataRef.current);
       if (next === dataRef.current) return;
       dataRef.current = next;
       setData(next);
+      pendingDataRef.current = { id, data: next };
       if (immediate) {
         if (saveTimerRef.current) {
           window.clearTimeout(saveTimerRef.current);
@@ -156,25 +192,30 @@ export function CanvasWorkspace({ open, onOpenChange }: CanvasWorkspaceProps) {
   );
 
   const persistTitle = useCallback(async () => {
-    const id = canvasIdRef.current;
-    const title = pendingTitleRef.current;
+    const pending = pendingTitleRef.current;
     pendingTitleRef.current = null;
-    if (!id || !title) return;
+    if (!pending) return;
+    const { id, title } = pending;
     try {
-      const { canvas: saved } = await apiFetch<{ canvas: CanvasDTO }>(`/api/canvases/${id}`, {
-        method: 'PATCH',
-        body: { title },
-      });
+      const saved = await patchCanvas(id, { title });
       setCanvases((list) => list.map((item) => (item.id === id ? { ...item, title: saved.title } : item)));
+      setCanvas((current) =>
+        current && current.id === id
+          ? { ...current, version: saved.version, updatedAt: saved.updatedAt, title: pendingTitleRef.current?.id === id ? current.title : saved.title }
+          : current,
+      );
     } catch (error) {
+      if (!pendingTitleRef.current && canvasIdRef.current === id) pendingTitleRef.current = pending;
       toast.error(errorMessage(error, locale));
     }
-  }, [locale]);
+  }, [locale, patchCanvas]);
 
   const updateTitle = (value: string) => {
-    setCanvas((current) => (current ? { ...current, title: value } : current));
-    setCanvases((list) => list.map((item) => (item.id === canvasIdRef.current ? { ...item, title: value } : item)));
-    pendingTitleRef.current = value;
+    const id = canvasIdRef.current;
+    if (!id) return;
+    setCanvas((current) => (current && current.id === id ? { ...current, title: value } : current));
+    setCanvases((list) => list.map((item) => (item.id === id ? { ...item, title: value } : item)));
+    pendingTitleRef.current = { id, title: value };
     if (titleTimerRef.current) window.clearTimeout(titleTimerRef.current);
     titleTimerRef.current = window.setTimeout(() => {
       titleTimerRef.current = null;
@@ -182,21 +223,26 @@ export function CanvasWorkspace({ open, onOpenChange }: CanvasWorkspaceProps) {
     }, 500);
   };
 
-  const flushPending = useCallback(() => {
+  const flushPending = useCallback(async () => {
     if (saveTimerRef.current) {
       window.clearTimeout(saveTimerRef.current);
       saveTimerRef.current = null;
-      void persistData();
     }
     if (titleTimerRef.current) {
       window.clearTimeout(titleTimerRef.current);
       titleTimerRef.current = null;
-      void persistTitle();
     }
+    await Promise.all([persistData(), persistTitle()]);
   }, [persistData, persistTitle]);
 
   const selectCanvas = useCallback(
     async (id: string) => {
+      // Save pending edits while canvasIdRef still points at the old Canvas.
+      await flushPending();
+      const seq = loadSeqRef.current + 1;
+      loadSeqRef.current = seq;
+      canvasIdRef.current = id;
+      dataRef.current = EMPTY_DATA;
       setSelectedId(id);
       setSelectedCardId(null);
       setSelectedEdgeId(null);
@@ -205,16 +251,18 @@ export function CanvasWorkspace({ open, onOpenChange }: CanvasWorkspaceProps) {
       setDeleteConfirm(false);
       try {
         const result = await apiFetch<{ canvas: CanvasDTO }>(`/api/canvases/${id}`);
+        if (loadSeqRef.current !== seq) return;
+        canvasVersionRef.current = result.canvas.version;
         setCanvas(result.canvas);
         const nextData = result.canvas.data ?? EMPTY_DATA;
         dataRef.current = nextData;
         setData(nextData);
         setSaveState('idle');
       } catch (error) {
-        toast.error(errorMessage(error, locale));
+        if (loadSeqRef.current === seq) toast.error(errorMessage(error, locale));
       }
     },
-    [locale],
+    [flushPending, locale],
   );
 
   useEffect(() => {
@@ -229,6 +277,7 @@ export function CanvasWorkspace({ open, onOpenChange }: CanvasWorkspaceProps) {
         const firstId = result.canvases.find((item) => item.id === canvasIdRef.current)?.id ?? result.canvases[0]?.id ?? null;
         if (firstId) void selectCanvas(firstId);
         else {
+          canvasIdRef.current = null;
           setCanvas(null);
           setSelectedId(null);
           setData(EMPTY_DATA);
@@ -248,13 +297,14 @@ export function CanvasWorkspace({ open, onOpenChange }: CanvasWorkspaceProps) {
 
   useEffect(() => {
     if (open) return;
-    flushPending();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
+    void flushPending();
+  }, [open, flushPending]);
 
   useEffect(() => {
     return () => {
-      flushPending();
+      if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
+      if (titleTimerRef.current) window.clearTimeout(titleTimerRef.current);
+      void flushPending();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -266,7 +316,6 @@ export function CanvasWorkspace({ open, onOpenChange }: CanvasWorkspaceProps) {
         body: { title: t('canvasDefaultName') },
       });
       setCanvases((list) => [...list, created]);
-      flushPending();
       await selectCanvas(created.id);
     } catch (error) {
       toast.error(errorMessage(error, locale));
@@ -274,24 +323,39 @@ export function CanvasWorkspace({ open, onOpenChange }: CanvasWorkspaceProps) {
   };
 
   const deleteCanvas = async () => {
-    if (!canvas) return;
-    try {
-      await apiFetch(`/api/canvases/${canvas.id}`, { method: 'DELETE' });
-      if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
-      if (titleTimerRef.current) window.clearTimeout(titleTimerRef.current);
-      saveTimerRef.current = null;
-      titleTimerRef.current = null;
+    const targetId = canvasIdRef.current;
+    if (!targetId) return;
+    // Drop pending debounced saves for the Canvas being deleted instead of writing to another one.
+    if (pendingDataRef.current?.id === targetId) {
+      pendingDataRef.current = null;
+      if (saveTimerRef.current) {
+        window.clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
+      }
+    }
+    if (pendingTitleRef.current?.id === targetId) {
       pendingTitleRef.current = null;
-      const remaining = canvases.filter((item) => item.id !== canvas.id);
+      if (titleTimerRef.current) {
+        window.clearTimeout(titleTimerRef.current);
+        titleTimerRef.current = null;
+      }
+    }
+    if (canvasIdRef.current === targetId) await flushPending();
+    try {
+      await apiFetch(`/api/canvases/${targetId}`, { method: 'DELETE' });
+      const remaining = canvases.filter((item) => item.id !== targetId);
       setCanvases(remaining);
       setDeleteConfirm(false);
       toast.success(t('canvasDeletedToast'));
-      if (remaining[0]) await selectCanvas(remaining[0].id);
-      else {
-        setCanvas(null);
-        setSelectedId(null);
-        setData(EMPTY_DATA);
+      if (canvasIdRef.current === targetId) {
+        canvasIdRef.current = null;
         dataRef.current = EMPTY_DATA;
+        if (remaining[0]) await selectCanvas(remaining[0].id);
+        else {
+          setCanvas(null);
+          setSelectedId(null);
+          setData(EMPTY_DATA);
+        }
       }
     } catch (error) {
       toast.error(errorMessage(error, locale));
@@ -576,7 +640,17 @@ export function CanvasWorkspace({ open, onOpenChange }: CanvasWorkspaceProps) {
         {t('canvasSaved')}
       </span>
     ) : saveState === 'error' ? (
-      <span className="text-[11px] text-danger">{t('canvasSaveError')}</span>
+      <button
+        type="button"
+        onClick={() => {
+          if (pendingDataRef.current) void persistData();
+          if (pendingTitleRef.current) void persistTitle();
+        }}
+        title={t('retry')}
+        className="rounded-md px-1 text-[11px] font-medium text-danger underline-offset-2 hover:underline"
+      >
+        {t('canvasSaveError')} · {t('retry')}
+      </button>
     ) : null;
 
   const toolbarButton =
@@ -607,7 +681,6 @@ export function CanvasWorkspace({ open, onOpenChange }: CanvasWorkspaceProps) {
                 type="button"
                 onClick={() => {
                   if (item.id === selectedId) return;
-                  flushPending();
                   void selectCanvas(item.id);
                 }}
                 className={`flex w-full items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-start text-[12px] transition ${

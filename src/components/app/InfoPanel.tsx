@@ -879,23 +879,31 @@ function VersionsDialog({ open, onOpenChange, noteId }: VersionsDialogProps) {
     }
   };
 
+  const [restoring, setRestoring] = useState(false);
   const restore = async () => {
-    if (!restoreTarget) return;
-    const { note } = await apiFetch<{ note: NoteDetailDTO }>(
-      `/api/notes/${noteId}/versions/${restoreTarget.id}`,
-      { method: 'POST' },
-    );
-    useNoteCacheStore.getState().setDetail(note);
-    useNoteCacheStore.getState().requestReload(noteId);
-    useWorkspaceStore.getState().updateNoteSummary(noteId, {
-      title: note.title,
-      version: note.version,
-      updatedAt: note.updatedAt,
-    });
-    setRestoreTarget(null);
-    onOpenChange(false);
-    await refresh();
-    toast.success(t('infoVersionToast'));
+    if (!restoreTarget || restoring) return;
+    setRestoring(true);
+    try {
+      const { note } = await apiFetch<{ note: NoteDetailDTO }>(
+        `/api/notes/${noteId}/versions/${restoreTarget.id}`,
+        { method: 'POST' },
+      );
+      useNoteCacheStore.getState().setDetail(note);
+      useNoteCacheStore.getState().requestReload(noteId);
+      useWorkspaceStore.getState().updateNoteSummary(noteId, {
+        title: note.title,
+        version: note.version,
+        updatedAt: note.updatedAt,
+      });
+      setRestoreTarget(null);
+      onOpenChange(false);
+      await refresh();
+      toast.success(t('infoVersionToast'));
+    } catch (error) {
+      toast.error(errorMessage(error, locale));
+    } finally {
+      setRestoring(false);
+    }
   };
 
   const diffLines = useMemo(() => {
@@ -1250,8 +1258,9 @@ export function InfoPanel({ noteId }: InfoPanelProps) {
     if (!files || files.length === 0) return;
     setUploading(true);
     const added: AttachmentDTO[] = [];
+    const maxBytes = Math.max(1, Number(process.env.NEXT_PUBLIC_MAX_UPLOAD_MB || 10)) * 1024 * 1024;
     for (const file of Array.from(files)) {
-      if (file.size > 10 * 1024 * 1024) {
+      if (file.size > maxBytes) {
         toast.error(t('err.FILE_TOO_LARGE'));
         continue;
       }
@@ -1310,6 +1319,22 @@ export function InfoPanel({ noteId }: InfoPanelProps) {
     if (exporting) return;
     setExporting(format);
     try {
+      // Flush unsaved editor changes first so the exported file matches the screen.
+      const flushed = await new Promise<boolean>((resolve) => {
+        let settled = false;
+        const done = (ok: boolean) => {
+          if (settled) return;
+          settled = true;
+          window.clearTimeout(timer);
+          resolve(ok);
+        };
+        const timer = window.setTimeout(() => done(true), 4000);
+        window.dispatchEvent(new CustomEvent('negar:flush-note', { detail: { noteId: detail.id, done } }));
+      });
+      if (!flushed) {
+        toast.error(t('saveErrorToast'));
+        return;
+      }
       const response = await fetch(`/api/notes/${detail.id}/export?format=${format}`, { cache: 'no-store' });
       if (!response.ok) {
         let message = t('exportFailed');
@@ -1661,7 +1686,7 @@ export function InfoPanel({ noteId }: InfoPanelProps) {
                           onClick={() => {
                             window.dispatchEvent(
                               new CustomEvent('negar:insert-image', {
-                                detail: { url: attachment.url, alt: attachment.fileName },
+                                detail: { url: attachment.url, alt: attachment.fileName, noteId: detail.id },
                               }),
                             );
                             toast.success(t('infoInsertInNote'));

@@ -718,7 +718,8 @@ export function TreePanel() {
                           draggable={false}
                           onClick={() => {
                             selectFolder(row.folder.id);
-                            toggleCollapsed(row.folder.id);
+                            // Selecting a folder keeps it open; the chevron button toggles collapse.
+                            setCollapsed(row.folder.id, false);
                           }}
                           onDoubleClick={() => openPinnedFolder(row.folder.id)}
                           className="flex min-w-0 flex-1 items-center gap-2 rounded-lg py-2 text-start text-[13px] font-semibold text-ink outline-none focus-visible:ring-2 focus-visible:ring-primary/20"

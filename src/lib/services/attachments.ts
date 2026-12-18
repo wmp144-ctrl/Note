@@ -7,7 +7,7 @@ import { attachmentDto, requireActiveNote, sanitizeFileName } from './shared';
 import type { AttachmentDTO, RoleContext } from '@/lib/types';
 
 export const MAX_ATTACHMENT_BYTES =
-  Math.max(1, Number(process.env.MAX_UPLOAD_MB || 10)) * 1024 * 1024;
+  Math.max(1, Number(process.env.NEXT_PUBLIC_MAX_UPLOAD_MB || 10)) * 1024 * 1024;
 
 /** MIME types accepted for note attachments. Active content (HTML, SVG, JS) is rejected. */
 export const ALLOWED_ATTACHMENT_TYPES: Record<string, string[]> = {

@@ -199,6 +199,7 @@ export const updateBaseSchema = z
     name: z.string().trim().min(1).max(120).optional(),
     description: z.string().max(1000).optional(),
     config: baseConfigSchema.optional(),
+    baseVersion: z.number().int().positive().optional(),
   })
   .refine((data) => data.name !== undefined || data.description !== undefined || data.config !== undefined, {
     message: 'No changes supplied',
@@ -248,6 +249,7 @@ export const updateCanvasSchema = z
   .object({
     title: z.string().trim().min(1).max(120).optional(),
     data: canvasDataSchema.optional(),
+    baseVersion: z.number().int().positive().optional(),
   })
   .refine((data) => data.title !== undefined || data.data !== undefined, {
     message: 'No changes supplied',
@@ -268,6 +270,7 @@ export const restoreBackupSchema = z.object({
     format: z.literal('negar-backup-v1'),
     exportedAt: z.string(),
     workspace: z.record(z.string(), z.unknown()),
+    settings: z.record(z.string(), z.unknown()).optional(),
     folders: z.array(z.record(z.string(), z.unknown())).max(5000),
     notes: z.array(z.record(z.string(), z.unknown())).max(20000),
     versions: z.array(z.record(z.string(), z.unknown())).max(200000).optional(),
@@ -279,6 +282,8 @@ export const restoreBackupSchema = z.object({
     attachments: z.array(z.record(z.string(), z.unknown())).max(50000).optional(),
     bases: z.array(z.record(z.string(), z.unknown())).max(500).optional(),
     canvases: z.array(z.record(z.string(), z.unknown())).max(500).optional(),
+    canvasAssets: z.array(z.record(z.string(), z.unknown())).max(50000).optional(),
+    trashItems: z.array(z.record(z.string(), z.unknown())).max(20000).optional(),
   }),
 });
 

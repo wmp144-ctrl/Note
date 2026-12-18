@@ -1,7 +1,7 @@
 import type { UserSettingsDTO } from '@/lib/types';
 import { setDateFormat } from '@/lib/calendar';
 
-const FONT_STACKS: Record<UserSettingsDTO['fontFamily'], string> = {
+export const FONT_STACKS: Record<UserSettingsDTO['fontFamily'], string> = {
   vazirmatn: '"Vazirmatn Variable", "Inter Variable", ui-sans-serif, system-ui, sans-serif',
   inter: '"Inter Variable", "Vazirmatn Variable", ui-sans-serif, system-ui, sans-serif',
   system: 'system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif',

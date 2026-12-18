@@ -10,7 +10,7 @@ export async function POST(request: Request) {
   return handleApi(async () => {
     const ctx = await getDefaultContext();
     const input = parseOrThrow(restoreBackupSchema, await readJson(request));
-    const result = await restoreBackup(ctx, input as Parameters<typeof restoreBackup>[1]);
+    const result = await restoreBackup(ctx, input as unknown as Parameters<typeof restoreBackup>[1]);
     return ok(result);
   });
 }

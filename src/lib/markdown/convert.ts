@@ -35,11 +35,38 @@ export function createMarkdownConverter(): TurndownService {
 }
 
 /**
- * Removes single paragraph wrappers inside list items and table cells so that
- * Turndown/GFM produces clean Markdown (Tiptap renders a <p> inside each).
+ * Normalises editor HTML for Turndown/GFM:
+ * - removes single paragraph wrappers inside list items and table cells;
+ * - turns multi-paragraph / <br> cell content into inline spaces (newlines break GFM tables);
+ * - gives header-less Tiptap tables a header row, because GFM tables require one.
  */
 export function simplifyHtmlForMarkdown(html: string): string {
-  let result = html;
+  let result = html.trim();
+
+  result = result.replace(/<table(\s[^>]*)?>([\s\S]*?)<\/table>/gi, (match, attrs: string | undefined, inner: string) => {
+    if (!/<tr\b/i.test(inner)) return match;
+    let body = inner;
+    if (!/<th\b/i.test(body)) {
+      let converted = false;
+      body = body.replace(/<tr\b([^>]*)>([\s\S]*?)<\/tr>/i, (rowMatch, rowAttrs: string, rowInner: string) => {
+        converted = true;
+        const header = rowInner.replace(/<td\b([^>]*)>/gi, '<th$1>').replace(/<\/td>/gi, '</th>');
+        return `<tr${rowAttrs}>${header}</tr>`;
+      });
+      if (!converted) return match;
+    }
+    return `<table${attrs ?? ''}>${body}</table>`;
+  });
+
+  result = result.replace(/<(th|td)(\s[^>]*)?>([\s\S]*?)<\/\1>/gi, (match, tag: string, attrs: string | undefined, inner: string) => {
+    const inline = inner
+      .replace(/<br\s*\/?>/gi, ' ')
+      .replace(/<\/p>\s*<p(?:\s[^>]*)?>/gi, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    return `<${tag}${attrs ?? ''}>${inline}</${tag}>`;
+  });
+
   const pattern = /<(li|th|td)(\s[^>]*)?>\s*<p(?:\s[^>]*)?>([\s\S]*?)<\/p>\s*<\/\1>/gi;
   for (let pass = 0; pass < 3; pass += 1) {
     const next = result.replace(pattern, '<$1$2>$3</$1>');

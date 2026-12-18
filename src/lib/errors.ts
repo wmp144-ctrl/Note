@@ -31,6 +31,13 @@ export type ErrorCode =
   | 'PDF_FONT_MISSING'
   | 'BACKUP_INVALID'
   | 'BACKUP_TOO_LARGE'
+  | 'CROSS_ORIGIN_REQUEST'
+  | 'UNSUPPORTED_MEDIA_TYPE'
+  | 'PAYLOAD_TOO_LARGE'
+  | 'AUTH_DISABLED'
+  | 'INVALID_CREDENTIALS'
+  | 'UNAUTHORIZED'
+  | 'ASSET_IN_USE'
   | 'INTERNAL_ERROR';
 
 export class AppError extends Error {

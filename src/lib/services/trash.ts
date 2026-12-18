@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import { attachments, folders, notes, trashItems, type TrashItemRow } from '@/lib/db/schema';
 import { AppError } from '@/lib/errors';
@@ -22,48 +22,45 @@ function trashDto(row: TrashItemRow): TrashItemDTO {
   };
 }
 
-async function targetStillTrashed(client: DbLike, workspaceId: string, item: TrashItemRow): Promise<boolean> {
-  if (item.itemType === 'note') {
-    const [row] = await client
-      .select({ id: notes.id, deletedAt: notes.deletedAt })
-      .from(notes)
-      .where(and(eq(notes.id, item.itemId), eq(notes.workspaceId, workspaceId)))
-      .limit(1);
-    return Boolean(row?.deletedAt);
-  }
-  const [row] = await client
-    .select({ id: folders.id, deletedAt: folders.deletedAt })
-    .from(folders)
-    .where(and(eq(folders.id, item.itemId), eq(folders.workspaceId, workspaceId)))
-    .limit(1);
-  return Boolean(row?.deletedAt);
-}
-
+/**
+ * Lists trash entries whose targets are still soft-deleted. Uses two batched ID queries
+ * instead of one query per entry, and never writes during a GET request.
+ */
 export async function listTrash(ctx: RoleContext): Promise<TrashItemDTO[]> {
   const rows = await db
     .select()
     .from(trashItems)
     .where(eq(trashItems.workspaceId, ctx.workspaceId))
     .orderBy(desc(trashItems.deletedAt));
+  if (rows.length === 0) return [];
 
-  const result: TrashItemDTO[] = [];
-  for (const row of rows) {
-    if (await targetStillTrashed(db, ctx.workspaceId, row)) {
-      result.push(trashDto(row));
-    } else {
-      // Clean up stale entries whose targets were permanently deleted elsewhere.
-      await db.delete(trashItems).where(eq(trashItems.id, row.id));
-    }
-  }
-  return result;
+  const noteIds = [...new Set(rows.filter((row) => row.itemType === 'note').map((row) => row.itemId))];
+  const folderIds = [...new Set(rows.filter((row) => row.itemType === 'folder').map((row) => row.itemId))];
+  const [noteRows, folderRows] = await Promise.all([
+    noteIds.length > 0
+      ? db
+          .select({ id: notes.id, deletedAt: notes.deletedAt })
+          .from(notes)
+          .where(and(eq(notes.workspaceId, ctx.workspaceId), inArray(notes.id, noteIds)))
+      : Promise.resolve([]),
+    folderIds.length > 0
+      ? db
+          .select({ id: folders.id, deletedAt: folders.deletedAt })
+          .from(folders)
+          .where(and(eq(folders.workspaceId, ctx.workspaceId), inArray(folders.id, folderIds)))
+      : Promise.resolve([]),
+  ]);
+  const trashedNotes = new Set(noteRows.filter((row) => row.deletedAt).map((row) => row.id));
+  const trashedFolders = new Set(folderRows.filter((row) => row.deletedAt).map((row) => row.id));
+  return rows
+    .filter((row) =>
+      row.itemType === 'note' ? trashedNotes.has(row.itemId) : trashedFolders.has(row.itemId),
+    )
+    .map(trashDto);
 }
 
 export async function countTrash(ctx: RoleContext): Promise<number> {
-  const [row] = await db
-    .select({ count: sql<number>`count(*)::int` })
-    .from(trashItems)
-    .where(eq(trashItems.workspaceId, ctx.workspaceId));
-  return Number(row?.count ?? 0);
+  return (await listTrash(ctx)).length;
 }
 
 /**

@@ -250,6 +250,7 @@ export interface BaseDTO {
   name: string;
   description: string;
   config: BaseConfigDTO;
+  version: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -317,6 +318,7 @@ export interface CanvasDTO {
   id: string;
   title: string;
   data: CanvasDataDTO;
+  version: number;
   createdAt: string;
   updatedAt: string;
 }

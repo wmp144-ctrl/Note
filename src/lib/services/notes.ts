@@ -24,7 +24,7 @@ import {
   htmlToMarkdown,
   type InternalLinkTarget,
 } from '@/lib/markdown/convert';
-import { normalizeNoteContent } from '@/lib/markdown/server';
+import { normalizeNoteContent, sanitizeTiptapDoc } from '@/lib/markdown/server';
 import { getStorage, storageKeyFor } from '@/lib/storage';
 import {
   attachmentDto,
@@ -107,7 +107,7 @@ async function enrichDocument(
 }
 
 export async function buildNoteDetail(client: DbLike, ctx: RoleContext, row: NoteRow): Promise<NoteDetailDTO> {
-  const { contentJson, links } = await enrichDocument(client, ctx, row.contentJson as TiptapDoc);
+  const { contentJson, links } = await enrichDocument(client, ctx, sanitizeTiptapDoc(row.contentJson) as TiptapDoc);
   const contentHtml = enrichInternalLinksHtml(row.contentHtml, collectInternalLinkLabels(contentJson));
   const contentMarkdown = contentHtml === row.contentHtml ? row.contentMarkdown : htmlToMarkdown(contentHtml);
 
@@ -268,6 +268,17 @@ async function pruneVersions(
   }
 }
 
+/** Stable JSON for deep comparisons (PostgreSQL jsonb does not preserve key order). */
+function stableStringify(value: unknown): string {
+  if (value === null || typeof value !== 'object') return JSON.stringify(value);
+  if (Array.isArray(value)) return `[${value.map(stableStringify).join(',')}]`;
+  const record = value as Record<string, unknown>;
+  return `{${Object.keys(record)
+    .sort()
+    .map((key) => `${JSON.stringify(key)}:${stableStringify(record[key])}`)
+    .join(',')}}`;
+}
+
 export interface SaveNoteInput {
   title: string;
   contentJson: Record<string, unknown>;
@@ -280,7 +291,7 @@ export interface SaveNoteInput {
 export async function saveNote(ctx: RoleContext, noteId: string, input: SaveNoteInput): Promise<NoteDetailDTO> {
   const normalized = normalizeNoteContent(input.contentHtml);
   const title = input.title.trim().slice(0, 300) || untitled(ctx.locale);
-  const contentJson = input.contentJson as TiptapDoc;
+  const contentJson = sanitizeTiptapDoc(input.contentJson) as TiptapDoc;
 
   return db.transaction(async (tx) => {
     const [current] = await tx
@@ -306,7 +317,7 @@ export async function saveNote(ctx: RoleContext, noteId: string, input: SaveNote
       title === current.title &&
       normalized.contentHtml === current.contentHtml &&
       normalized.contentMarkdown === current.contentMarkdown &&
-      JSON.stringify(contentJson) === JSON.stringify(current.contentJson);
+      stableStringify(contentJson) === stableStringify(current.contentJson);
     if (unchanged && input.baseVersion === current.version) {
       return buildNoteDetail(tx, ctx, current);
     }
@@ -642,8 +653,9 @@ export async function searchNotes(
     const tsQuery = buildTsQuery(q);
     const titleMatch = ilike(notes.title, pattern);
     const contentMatch = ilike(notes.contentMarkdown, pattern);
+    // Uses the stored generated column and GIN index defined in migration 0001.
     const fullText = tsQuery
-      ? sql`to_tsvector('simple', coalesce(${notes.title}, '') || ' ' || coalesce(${notes.contentMarkdown}, '')) @@ to_tsquery('simple', ${tsQuery})`
+      ? sql`"notes"."search_vector" @@ to_tsquery('simple', ${tsQuery})`
       : undefined;
     const folderMatch = sql`exists (select 1 from folders f where f.id = ${notes.folderId} and f.workspace_id = ${ctx.workspaceId} and f.deleted_at is null and f.name ilike ${pattern})`;
     const tagMatch = sql`exists (select 1 from note_tags nt join tags t on t.id = nt.tag_id where nt.note_id = ${notes.id} and t.name ilike ${pattern})`;
@@ -791,8 +803,7 @@ export async function listNoteVersions(ctx: RoleContext, noteId: string): Promis
     })
     .from(noteVersions)
     .where(eq(noteVersions.noteId, noteId))
-    .orderBy(desc(noteVersions.version))
-    .limit(200);
+    .orderBy(desc(noteVersions.version));
   return rows.map((row) => ({
     id: row.id,
     version: row.version,
@@ -815,7 +826,7 @@ export async function getNoteVersion(
     .where(and(eq(noteVersions.id, versionId), eq(noteVersions.noteId, noteId)))
     .limit(1);
   if (!row) throw new AppError('VERSION_NOT_FOUND', 'Version not found', 404);
-  const stored = row.contentJson as TiptapDoc;
+  const stored = sanitizeTiptapDoc(row.contentJson) as TiptapDoc;
   const { contentJson } = await enrichDocument(db, ctx, stored);
   const contentHtml = enrichInternalLinksHtml(row.contentHtml, collectInternalLinkLabels(contentJson));
   const contentMarkdown = contentHtml === row.contentHtml ? row.contentMarkdown : htmlToMarkdown(contentHtml);
@@ -854,7 +865,7 @@ export async function restoreNoteVersion(
 
     const newVersion = current.version + 1;
     const normalized = normalizeNoteContent(version.contentHtml);
-    const contentJson = version.contentJson as TiptapDoc;
+    const contentJson = sanitizeTiptapDoc(version.contentJson) as TiptapDoc;
     const [updated] = await tx
       .update(notes)
       .set({

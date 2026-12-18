@@ -1,7 +1,6 @@
 import { and, asc, desc, eq, inArray, isNull } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import {
-  attachments,
   bases,
   dailyNotes,
   folders,
@@ -61,6 +60,7 @@ function baseDto(row: BaseRow): BaseDTO {
     name: row.name,
     description: row.description,
     config: normalizeConfig(row.config),
+    version: row.version,
     createdAt: iso(row.createdAt),
     updatedAt: iso(row.updatedAt),
   };
@@ -112,23 +112,36 @@ export async function createBase(
 export async function updateBase(
   ctx: RoleContext,
   baseId: string,
-  input: { name?: string; description?: string; config?: Partial<BaseConfigDTO> },
+  input: { name?: string; description?: string; config?: Partial<BaseConfigDTO>; baseVersion?: number },
 ): Promise<BaseDTO> {
-  const existing = await requireBase(ctx, baseId);
-  const nextConfig = input.config
-    ? normalizeConfig({ ...normalizeConfig(existing.config), ...input.config })
-    : normalizeConfig(existing.config);
-  const [row] = await db
-    .update(bases)
-    .set({
-      ...(input.name !== undefined ? { name: input.name.trim().slice(0, 120) } : {}),
-      ...(input.description !== undefined ? { description: input.description.slice(0, 1000) } : {}),
-      ...(input.config !== undefined ? { config: nextConfig as unknown as Record<string, unknown> } : {}),
-      updatedAt: new Date(),
-    })
-    .where(eq(bases.id, baseId))
-    .returning();
-  return baseDto(row);
+  return db.transaction(async (tx) => {
+    const [existing] = await tx
+      .select()
+      .from(bases)
+      .where(and(eq(bases.id, baseId), eq(bases.workspaceId, ctx.workspaceId)))
+      .for('update');
+    if (!existing) throw new AppError('BASE_NOT_FOUND', 'Base not found', 404);
+    if (input.baseVersion !== undefined && input.baseVersion !== existing.version) {
+      throw new AppError('VERSION_CONFLICT', 'This base was changed in another tab or session', 409, {
+        base: baseDto(existing),
+      });
+    }
+    const nextConfig = input.config
+      ? normalizeConfig({ ...normalizeConfig(existing.config), ...input.config })
+      : normalizeConfig(existing.config);
+    const [row] = await tx
+      .update(bases)
+      .set({
+        ...(input.name !== undefined ? { name: input.name.trim().slice(0, 120) } : {}),
+        ...(input.description !== undefined ? { description: input.description.slice(0, 1000) } : {}),
+        ...(input.config !== undefined ? { config: nextConfig as unknown as Record<string, unknown> } : {}),
+        version: existing.version + 1,
+        updatedAt: new Date(),
+      })
+      .where(eq(bases.id, baseId))
+      .returning();
+    return baseDto(row);
+  });
 }
 
 export async function deleteBase(ctx: RoleContext, baseId: string): Promise<void> {
@@ -156,7 +169,6 @@ interface RawRow {
   tags: BaseRowDTO['tags'];
   properties: Record<string, unknown>;
   folderPath: string[];
-  attachmentNames: string[];
 }
 
 function folderPathFor(
@@ -313,7 +325,25 @@ export async function queryBaseRows(
   const conditions = [eq(notes.workspaceId, ctx.workspaceId), isNull(notes.deletedAt)];
   if (allowedFolderIds) conditions.push(inArray(notes.folderId, allowedFolderIds));
 
-  const noteRows = await db
+  // Default/unfiltered Bases sort by updatedAt in the database and apply the limit there,
+  // so a large workspace is not read into memory on every open. Filtered views still need
+  // the full scoped candidate set because filters can target tags/folders/properties.
+  const activeSorts = config.sorts.length > 0 ? config.sorts : DEFAULT_BASE_CONFIG.sorts;
+  const sqlSortable = activeSorts.every((sort) => ['title', 'createdAt', 'updatedAt', 'dailyDate'].includes(sort.key));
+  const canLimitInSql = config.filters.length === 0 && sqlSortable;
+  const sqlOrder = activeSorts.map((sort) => {
+    const column =
+      sort.key === 'title'
+        ? notes.title
+        : sort.key === 'createdAt'
+          ? notes.createdAt
+          : sort.key === 'dailyDate'
+            ? dailyNotes.date
+            : notes.updatedAt;
+    return sort.direction === 'desc' ? desc(column) : asc(column);
+  });
+
+  const baseQuery = db
     .select({
       id: notes.id,
       title: notes.title,
@@ -327,12 +357,14 @@ export async function queryBaseRows(
     })
     .from(notes)
     .leftJoin(dailyNotes, eq(dailyNotes.noteId, notes.id))
-    .where(and(...conditions));
+    .where(and(...conditions))
+    .orderBy(...sqlOrder);
+  const noteRows = canLimitInSql ? await baseQuery.limit(limit) : await baseQuery;
 
   const noteIds = noteRows.map((row) => row.id);
   if (noteIds.length === 0) return [];
 
-  const [folderRows, defRows, propRows, tagRows, attachmentRows] = await Promise.all([
+  const [folderRows, defRows, propRows, tagRows] = await Promise.all([
     db
       .select({ id: folders.id, name: folders.name, parentId: folders.parentId })
       .from(folders)
@@ -356,10 +388,6 @@ export async function queryBaseRows(
       .innerJoin(tags, eq(tags.id, noteTags.tagId))
       .where(inArray(noteTags.noteId, noteIds))
       .orderBy(tags.name),
-    db
-      .select({ noteId: attachments.noteId, fileName: attachments.fileName })
-      .from(attachments)
-      .where(inArray(attachments.noteId, noteIds)),
   ]);
 
   const folderMap = new Map(folderRows.map((row) => [row.id, row]));
@@ -387,13 +415,6 @@ export async function queryBaseRows(
     list.push(tagDto(row.tag));
     tagsByNote.set(row.noteId, list);
   }
-  const namesByNote = new Map<string, string[]>();
-  for (const row of attachmentRows) {
-    const list = namesByNote.get(row.noteId) ?? [];
-    list.push(row.fileName);
-    namesByNote.set(row.noteId, list);
-  }
-
   let rows: RawRow[] = noteRows.map((row) => ({
     id: row.id,
     title: row.title,
@@ -407,7 +428,6 @@ export async function queryBaseRows(
     tags: tagsByNote.get(row.id) ?? [],
     properties: propsByNote.get(row.id) ?? {},
     folderPath: folderPathFor(folderMap, row.folderId),
-    attachmentNames: namesByNote.get(row.id) ?? [],
   }));
 
   if (config.filters.length > 0) {
@@ -417,14 +437,16 @@ export async function queryBaseRows(
     });
   }
 
-  const sorts = config.sorts.length > 0 ? config.sorts : DEFAULT_BASE_CONFIG.sorts;
-  rows.sort((a, b) => {
-    for (const sort of sorts) {
-      const cmp = compareValues(rowValue(a, sort.key), rowValue(b, sort.key), sort.direction);
-      if (cmp !== 0) return cmp;
-    }
-    return b.updatedAt.getTime() - a.updatedAt.getTime();
-  });
+  const sorts = activeSorts;
+  if (config.filters.length > 0 || !sqlSortable) {
+    rows.sort((a, b) => {
+      for (const sort of sorts) {
+        const cmp = compareValues(rowValue(a, sort.key), rowValue(b, sort.key), sort.direction);
+        if (cmp !== 0) return cmp;
+      }
+      return b.updatedAt.getTime() - a.updatedAt.getTime();
+    });
+  }
 
   return rows.slice(0, limit).map((row) => ({
     id: row.id,

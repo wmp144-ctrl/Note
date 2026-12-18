@@ -74,7 +74,12 @@ export function AppShell({ initialData }: AppShellProps) {
   // Ctrl/Cmd + P focuses the tree search.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'p') {
+      if (
+        (event.metaKey || event.ctrlKey) &&
+        !event.altKey &&
+        !event.shiftKey &&
+        (event.key.toLowerCase() === 'p' || event.code === 'KeyP')
+      ) {
         event.preventDefault();
         const ui = useUiStore.getState();
         const isDesktop = window.matchMedia('(min-width: 1024px)').matches;

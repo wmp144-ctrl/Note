@@ -365,6 +365,7 @@ export const bases = pgTable(
     description: text('description').notNull().default(''),
     /** Saved view configuration: view type, filters, sorts, columns, folder scope. */
     config: jsonb('config').$type<Record<string, unknown>>().notNull().default({}),
+    version: integer('version').notNull().default(1),
     createdById: uuid('created_by_id').references(() => users.id, { onDelete: 'set null' }),
     ...timestamps,
   },
@@ -385,6 +386,7 @@ export const canvases = pgTable(
     title: text('title').notNull(),
     /** Cards, edges and viewport (pan/zoom). */
     data: jsonb('data').$type<Record<string, unknown>>().notNull().default({}),
+    version: integer('version').notNull().default(1),
     createdById: uuid('created_by_id').references(() => users.id, { onDelete: 'set null' }),
     ...timestamps,
   },

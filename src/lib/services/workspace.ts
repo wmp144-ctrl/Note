@@ -66,8 +66,25 @@ export async function ensureDefaultWorkspace(): Promise<void> {
   });
 }
 
+let defaultWorkspaceReady: Promise<void> | null = null;
+
+/** Runs the default-workspace bootstrap once per server process instead of on every request. */
+function ensureDefaultWorkspaceOnce(): Promise<void> {
+  if (!defaultWorkspaceReady) {
+    defaultWorkspaceReady = ensureDefaultWorkspace().catch((error) => {
+      defaultWorkspaceReady = null;
+      throw error;
+    });
+  }
+  return defaultWorkspaceReady;
+}
+
+export function resetDefaultWorkspaceCache(): void {
+  defaultWorkspaceReady = null;
+}
+
 export async function getDefaultContext(): Promise<RoleContext> {
-  await ensureDefaultWorkspace();
+  await ensureDefaultWorkspaceOnce();
   const [user] = await db.select().from(users).where(eq(users.email, DEFAULT_EMAIL())).limit(1);
   if (!user) throw new AppError('NOT_INITIALIZED', 'Default workspace is not initialised', 500);
   const [workspace] = await db
@@ -91,37 +108,43 @@ export async function getDefaultContext(): Promise<RoleContext> {
   };
 }
 
-export async function getWorkspaceSnapshot(ctx: RoleContext): Promise<WorkspaceSnapshotDTO> {
-  const [user] = await db.select().from(users).where(eq(users.id, ctx.userId)).limit(1);
-  const [workspace] = await db.select().from(workspaces).where(eq(workspaces.id, ctx.workspaceId)).limit(1);
-  if (!user || !workspace) throw new AppError('NOT_INITIALIZED', 'Workspace is not initialised', 500);
-
-  const [settingsRow] = await db
+/** Lightweight settings read for the root layout (language, direction, theme before paint). */
+export async function getDefaultSettings(): Promise<UserSettingsDTO> {
+  const ctx = await getDefaultContext();
+  const [row] = await db
     .select()
     .from(userSettings)
     .where(eq(userSettings.userId, ctx.userId))
     .limit(1);
+  return row ? settingsToDto(row) : { ...DEFAULT_SETTINGS, locale: ctx.locale, calendar: ctx.calendar };
+}
+
+export async function getWorkspaceSnapshot(ctx: RoleContext): Promise<WorkspaceSnapshotDTO> {
+  // All snapshot queries are independent; run them together to keep bootstrap fast.
+  const [[user], [workspace], [settingsRow], folderRows, noteRows, tagList, definitions, trashCount] =
+    await Promise.all([
+      db.select().from(users).where(eq(users.id, ctx.userId)).limit(1),
+      db.select().from(workspaces).where(eq(workspaces.id, ctx.workspaceId)).limit(1),
+      db.select().from(userSettings).where(eq(userSettings.userId, ctx.userId)).limit(1),
+      db
+        .select()
+        .from(folders)
+        .where(and(eq(folders.workspaceId, ctx.workspaceId), isNull(folders.deletedAt)))
+        .orderBy(asc(folders.sortOrder), asc(folders.createdAt)),
+      db
+        .select({ note: notes, dailyDate: dailyNotes.date })
+        .from(notes)
+        .leftJoin(dailyNotes, eq(dailyNotes.noteId, notes.id))
+        .where(and(eq(notes.workspaceId, ctx.workspaceId), isNull(notes.deletedAt)))
+        .orderBy(asc(notes.sortOrder), asc(notes.createdAt)),
+      listTags(ctx),
+      listPropertyDefinitions(ctx),
+      countTrash(ctx),
+    ]);
+  if (!user || !workspace) throw new AppError('NOT_INITIALIZED', 'Workspace is not initialised', 500);
   const settings: UserSettingsDTO = settingsRow
     ? settingsToDto(settingsRow)
     : { ...DEFAULT_SETTINGS, locale: ctx.locale, calendar: ctx.calendar };
-
-  const folderRows = await db
-    .select()
-    .from(folders)
-    .where(and(eq(folders.workspaceId, ctx.workspaceId), isNull(folders.deletedAt)))
-    .orderBy(asc(folders.sortOrder), asc(folders.createdAt));
-  const noteRows = await db
-    .select({ note: notes, dailyDate: dailyNotes.date })
-    .from(notes)
-    .leftJoin(dailyNotes, eq(dailyNotes.noteId, notes.id))
-    .where(and(eq(notes.workspaceId, ctx.workspaceId), isNull(notes.deletedAt)))
-    .orderBy(asc(notes.sortOrder), asc(notes.createdAt));
-
-  const [tagList, definitions, trashCount] = await Promise.all([
-    listTags(ctx),
-    listPropertyDefinitions(ctx),
-    countTrash(ctx),
-  ]);
 
   return {
     user: { id: user.id, name: user.name, email: user.email },

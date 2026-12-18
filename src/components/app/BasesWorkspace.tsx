@@ -24,7 +24,7 @@ import {
 import { Modal } from '@/components/ui/Modal';
 import { Button, selectClass } from '@/components/ui/Button';
 import { useI18n } from '@/hooks/use-i18n';
-import { apiFetch, errorMessage } from '@/lib/api-client';
+import { ApiError, apiFetch, errorMessage } from '@/lib/api-client';
 import {
   buildCalendarMonth,
   formatDateOnly,
@@ -182,54 +182,97 @@ export function BasesWorkspace({ open, onOpenChange }: BasesWorkspaceProps) {
   const [calendarView, setCalendarView] = useState<CalendarView>(() => todayView(calendar));
 
   const configRef = useRef<BaseConfigDTO | null>(null);
+  /** ID of the Base that configRef/rows currently belong to. Set synchronously on switch. */
   const baseIdRef = useRef<string | null>(null);
+  const baseVersionRef = useRef<number>(1);
   const saveTimerRef = useRef<number | null>(null);
   const metaTimerRef = useRef<number | null>(null);
-  const pendingMetaRef = useRef<{ name?: string; description?: string }>({});
-  baseIdRef.current = base?.id ?? null;
+  const pendingConfigRef = useRef<{ id: string; config: BaseConfigDTO } | null>(null);
+  const pendingMetaRef = useRef<{ id: string; patch: { name?: string; description?: string } } | null>(null);
+  const loadSeqRef = useRef(0);
+  const rowsSeqRef = useRef(0);
+  const patchQueueRef = useRef<Promise<unknown>>(Promise.resolve());
+
+  /** Sends PATCH requests in order and reads the latest version at send time. */
+  const patchBase = useCallback(
+    (id: string, body: Record<string, unknown>): Promise<BaseDTO> => {
+      const run = async (): Promise<BaseDTO> => {
+        const payload = { ...body, baseVersion: baseVersionRef.current };
+        let result: { base: BaseDTO };
+        try {
+          result = await apiFetch<{ base: BaseDTO }>(`/api/bases/${id}`, { method: 'PATCH', body: payload });
+        } catch (error) {
+          // Retry once on transient network/server errors; conflicts are surfaced to the user.
+          if (error instanceof ApiError && (error.code === 'NETWORK_ERROR' || error.status >= 500)) {
+            await new Promise((resolve) => window.setTimeout(resolve, 400));
+            result = await apiFetch<{ base: BaseDTO }>(`/api/bases/${id}`, { method: 'PATCH', body: payload });
+          } else {
+            throw error;
+          }
+        }
+        baseVersionRef.current = result.base.version;
+        return result.base;
+      };
+      const next = patchQueueRef.current.then(run, run);
+      patchQueueRef.current = next.catch(() => undefined);
+      return next;
+    },
+    [],
+  );
 
   const reloadRows = useCallback(async (targetId: string, nextConfig: BaseConfigDTO) => {
-    setRowsLoading(true);
+    const seq = rowsSeqRef.current + 1;
+    rowsSeqRef.current = seq;
+    if (baseIdRef.current === targetId) setRowsLoading(true);
     try {
       const result = await apiFetch<{ rows: BaseRowDTO[] }>(`/api/bases/${targetId}/query`, {
         method: 'POST',
         body: { config: nextConfig },
       });
-      setRows(result.rows);
+      if (rowsSeqRef.current === seq && baseIdRef.current === targetId) setRows(result.rows);
     } catch (error) {
-      toast.error(errorMessage(error, locale));
+      if (rowsSeqRef.current === seq && baseIdRef.current === targetId) {
+        toast.error(errorMessage(error, locale));
+      }
     } finally {
-      setRowsLoading(false);
+      if (rowsSeqRef.current === seq && baseIdRef.current === targetId) setRowsLoading(false);
     }
   }, [locale]);
 
   const flushConfig = useCallback(async () => {
-    const id = baseIdRef.current;
-    const next = configRef.current;
-    if (!id || !next) return;
-    setSaveState('saving');
+    const pending = pendingConfigRef.current;
+    pendingConfigRef.current = null;
+    if (!pending) return;
+    const { id } = pending;
+    if (baseIdRef.current === id) setSaveState('saving');
     try {
-      const { base: saved } = await apiFetch<{ base: BaseDTO }>(`/api/bases/${id}`, {
-        method: 'PATCH',
-        body: { config: next },
-      });
-      setBases((list) => list.map((item) => (item.id === saved.id ? saved : item)));
-      setBase((current) => (current && current.id === saved.id ? { ...current, updatedAt: saved.updatedAt } : current));
-      await reloadRows(id, next);
-      setSaveState('saved');
+      const saved = await patchBase(id, { config: pending.config });
+      // Keep a newer draft config if the user edited again while saving.
+      const latestPending = pendingConfigRef.current as { id: string; config: BaseConfigDTO } | null;
+      const newerConfig = latestPending?.id === id ? latestPending.config : null;
+      const merged = newerConfig ? { ...saved, config: newerConfig } : saved;
+      setBases((list) => list.map((item) => (item.id === saved.id ? merged : item)));
+      setBase((current) => (current && current.id === saved.id ? { ...current, ...merged } : current));
+      if (!newerConfig) await reloadRows(id, pending.config);
+      if (baseIdRef.current === id && !latestPending && !saveTimerRef.current) {
+        setSaveState('saved');
+      }
     } catch (error) {
-      setSaveState('error');
+      if (baseIdRef.current === id) setSaveState('error');
       toast.error(errorMessage(error, locale));
     }
-  }, [locale, reloadRows]);
+  }, [locale, patchBase, reloadRows]);
 
   const applyConfig = useCallback(
     (updater: (previous: BaseConfigDTO) => BaseConfigDTO) => {
+      const id = baseIdRef.current;
       const previous = configRef.current;
-      if (!previous) return;
+      if (!id || !previous) return;
       const next = updater(previous);
+      if (next === previous) return;
       configRef.current = next;
       setConfig(next);
+      pendingConfigRef.current = { id, config: next };
       setSaveState('saving');
       if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
       saveTimerRef.current = window.setTimeout(() => {
@@ -241,30 +284,42 @@ export function BasesWorkspace({ open, onOpenChange }: BasesWorkspaceProps) {
   );
 
   const flushMeta = useCallback(async () => {
-    const id = baseIdRef.current;
-    const patch = pendingMetaRef.current;
-    pendingMetaRef.current = {};
-    if (!id || (patch.name === undefined && patch.description === undefined)) return;
-    setSaveState('saving');
+    const pending = pendingMetaRef.current;
+    pendingMetaRef.current = null;
+    if (!pending) return;
+    const { id, patch } = pending;
+    if (patch.name === undefined && patch.description === undefined) return;
+    if (baseIdRef.current === id) setSaveState('saving');
     try {
-      const { base: saved } = await apiFetch<{ base: BaseDTO }>(`/api/bases/${id}`, {
-        method: 'PATCH',
-        body: patch,
-      });
-      setBases((list) => list.map((item) => (item.id === saved.id ? { ...item, ...saved } : item)));
-      setBase((current) => (current && current.id === saved.id ? { ...current, ...saved } : current));
-      setSaveState('saved');
+      const saved = await patchBase(id, patch);
+      // Keep any newer local metadata typed while the request was in flight.
+      const latestPending = pendingMetaRef.current as { id: string; patch: { name?: string; description?: string } } | null;
+      const localPatch = latestPending?.id === id ? latestPending.patch : {};
+      setBases((list) => list.map((item) => (item.id === saved.id ? { ...item, ...saved, ...localPatch } : item)));
+      setBase((current) => (current && current.id === saved.id ? { ...current, ...saved, ...localPatch } : current));
+      if (
+        baseIdRef.current === id &&
+        !(pendingConfigRef.current as unknown) &&
+        !latestPending &&
+        !saveTimerRef.current &&
+        !metaTimerRef.current
+      ) {
+        setSaveState('saved');
+      }
     } catch (error) {
-      setSaveState('error');
+      if (baseIdRef.current === id) setSaveState('error');
       toast.error(errorMessage(error, locale));
     }
-  }, [locale]);
+  }, [locale, patchBase]);
 
   const updateMeta = useCallback(
     (patch: { name?: string; description?: string }) => {
-      setBase((current) => (current ? { ...current, ...patch } : current));
-      setBases((list) => list.map((item) => (item.id === baseIdRef.current ? { ...item, ...patch } : item)));
-      pendingMetaRef.current = { ...pendingMetaRef.current, ...patch };
+      const id = baseIdRef.current;
+      if (!id) return;
+      setBase((current) => (current && current.id === id ? { ...current, ...patch } : current));
+      setBases((list) => list.map((item) => (item.id === id ? { ...item, ...patch } : item)));
+      const previous = pendingMetaRef.current?.id === id ? pendingMetaRef.current.patch : {};
+      pendingMetaRef.current = { id, patch: { ...previous, ...patch } };
       if (metaTimerRef.current) window.clearTimeout(metaTimerRef.current);
       metaTimerRef.current = window.setTimeout(() => {
         metaTimerRef.current = null;
@@ -274,23 +329,44 @@ export function BasesWorkspace({ open, onOpenChange }: BasesWorkspaceProps) {
     [flushMeta],
   );
 
+  const flushPending = useCallback(async () => {
+    if (saveTimerRef.current) {
+      window.clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+    if (metaTimerRef.current) {
+      window.clearTimeout(metaTimerRef.current);
+      metaTimerRef.current = null;
+    }
+    // Flush both pending patches for the base that owned them before switching.
+    await Promise.all([flushConfig(), flushMeta()]);
+  }, [flushConfig, flushMeta]);
+
   const selectBase = useCallback(async (id: string) => {
+    // Save pending edits while baseIdRef still points at the old Base.
+    await flushPending();
+    const seq = loadSeqRef.current + 1;
+    loadSeqRef.current = seq;
+    baseIdRef.current = id;
+    configRef.current = null;
     setSelectedId(id);
     setRows([]);
     setRowsLoading(true);
     try {
       const result = await apiFetch<{ base: BaseDTO; rows: BaseRowDTO[] }>(`/api/bases/${id}`);
+      if (loadSeqRef.current !== seq) return;
+      baseVersionRef.current = result.base.version;
       setBase(result.base);
       setConfig(result.base.config);
       configRef.current = result.base.config;
       setRows(result.rows);
       setSaveState('idle');
     } catch (error) {
-      toast.error(errorMessage(error, locale));
+      if (loadSeqRef.current === seq) toast.error(errorMessage(error, locale));
     } finally {
-      setRowsLoading(false);
+      if (loadSeqRef.current === seq) setRowsLoading(false);
     }
-  }, [locale]);
+  }, [flushPending, locale]);
 
   // Load the base list whenever the dialog opens.
   useEffect(() => {
@@ -307,6 +383,8 @@ export function BasesWorkspace({ open, onOpenChange }: BasesWorkspaceProps) {
           : result.bases[0]?.id ?? null;
         if (firstId) void selectBase(firstId);
         else {
+          baseIdRef.current = null;
+          configRef.current = null;
           setBase(null);
           setConfig(null);
           setSelectedId(null);
@@ -324,21 +402,20 @@ export function BasesWorkspace({ open, onOpenChange }: BasesWorkspaceProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
-  // Flush pending debounced saves when closing.
+  // Flush pending debounced saves when closing or unmounting.
   useEffect(() => {
     if (open) return;
-    if (saveTimerRef.current) {
-      window.clearTimeout(saveTimerRef.current);
-      saveTimerRef.current = null;
-      void flushConfig();
-    }
-    if (metaTimerRef.current) {
-      window.clearTimeout(metaTimerRef.current);
-      metaTimerRef.current = null;
-      void flushMeta();
-    }
+    void flushPending();
+  }, [open, flushPending]);
+
+  useEffect(() => {
+    return () => {
+      if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
+      if (metaTimerRef.current) window.clearTimeout(metaTimerRef.current);
+      void flushPending();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
+  }, []);
 
   useEffect(() => {
     if (open) setCalendarView(todayView(calendar));
@@ -359,18 +436,36 @@ export function BasesWorkspace({ open, onOpenChange }: BasesWorkspaceProps) {
 
   const confirmDelete = async () => {
     if (!deleteTarget) return;
+    const targetId = deleteTarget.id;
+    // Drop pending edits for the Base being deleted instead of saving them onto another Base.
+    if (pendingConfigRef.current?.id === targetId) {
+      pendingConfigRef.current = null;
+      if (saveTimerRef.current) {
+        window.clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
+      }
+    }
+    if (pendingMetaRef.current?.id === targetId) {
+      pendingMetaRef.current = null;
+      if (metaTimerRef.current) {
+        window.clearTimeout(metaTimerRef.current);
+        metaTimerRef.current = null;
+      }
+    }
+    if (baseIdRef.current === targetId) await flushPending();
     try {
-      await apiFetch(`/api/bases/${deleteTarget.id}`, { method: 'DELETE' });
-      const remaining = bases.filter((item) => item.id !== deleteTarget.id);
+      await apiFetch(`/api/bases/${targetId}`, { method: 'DELETE' });
+      const remaining = bases.filter((item) => item.id !== targetId);
       setBases(remaining);
       setDeleteTarget(null);
       toast.success(t('baseDeletedToast'));
-      if (selectedId === deleteTarget.id) {
+      if (baseIdRef.current === targetId) {
+        baseIdRef.current = null;
+        configRef.current = null;
         if (remaining[0]) await selectBase(remaining[0].id);
         else {
           setBase(null);
           setConfig(null);
-          configRef.current = null;
           setSelectedId(null);
           setRows([]);
         }
@@ -483,11 +578,13 @@ export function BasesWorkspace({ open, onOpenChange }: BasesWorkspaceProps) {
   const startColumnResize = (key: string, event: React.PointerEvent<HTMLSpanElement>) => {
     event.preventDefault();
     event.stopPropagation();
+    const originBaseId = baseIdRef.current;
     const startX = event.clientX;
     const startWidth = config?.columnWidths[key] ?? (key === 'title' ? 280 : 150);
     const rtl = document.dir === 'rtl';
     let last = startWidth;
     const onMove = (moveEvent: PointerEvent) => {
+      if (baseIdRef.current !== originBaseId) return;
       const dx = moveEvent.clientX - startX;
       last = Math.max(72, Math.min(720, Math.round(startWidth + (rtl ? -dx : dx))));
       setConfig((current) => (current ? { ...current, columnWidths: { ...current.columnWidths, [key]: last } } : current));
@@ -501,6 +598,7 @@ export function BasesWorkspace({ open, onOpenChange }: BasesWorkspaceProps) {
     const onUp = () => {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
+      if (baseIdRef.current !== originBaseId) return;
       const base = configRef.current;
       if (base) applyConfig(() => ({ ...base, columnWidths: { ...base.columnWidths, [key]: last } }));
     };
