@@ -38,7 +38,16 @@ class LocalStorageAdapter implements StorageAdapter {
   async put(key: string, data: Buffer): Promise<void> {
     const full = this.resolve(key);
     await fs.mkdir(path.dirname(full), { recursive: true });
-    await fs.writeFile(full, data);
+    // Write to a temporary file and rename it so a crash mid-write never leaves a
+    // partially written attachment behind.
+    const temp = `${full}.${crypto.randomUUID()}.tmp`;
+    try {
+      await fs.writeFile(temp, data);
+      await fs.rename(temp, full);
+    } catch (error) {
+      await fs.unlink(temp).catch(() => {});
+      throw error;
+    }
   }
 
   async get(key: string): Promise<Buffer> {

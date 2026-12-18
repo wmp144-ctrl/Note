@@ -106,6 +106,8 @@ export function NotePane({ noteId, active }: NotePaneProps) {
   const conflictNoteRef = useRef<NoteDetailDTO | null>(null);
   const recoveredDraftRef = useRef<LocalDraft | null>(null);
   const timerRef = useRef<number | null>(null);
+  const retryTimerRef = useRef<number | null>(null);
+  const retryCountRef = useRef(0);
   const pendingSaveRef = useRef<{ saveType: 'manual' | 'autosave'; options?: SaveOptions } | null>(null);
   const saveNowRef = useRef<(saveType: 'manual' | 'autosave', options?: SaveOptions) => Promise<void>>(
     async () => {},
@@ -117,6 +119,10 @@ export function NotePane({ noteId, active }: NotePaneProps) {
     if (timerRef.current !== null) {
       window.clearTimeout(timerRef.current);
       timerRef.current = null;
+    }
+    if (retryTimerRef.current !== null) {
+      window.clearTimeout(retryTimerRef.current);
+      retryTimerRef.current = null;
     }
   }, []);
 
@@ -130,6 +136,7 @@ export function NotePane({ noteId, active }: NotePaneProps) {
       clearTimer();
       noteRef.current = incoming;
       baseVersionRef.current = incoming.version;
+      retryCountRef.current = 0;
       titleRef.current = incoming.title;
       setTitle(incoming.title);
       setNote(incoming);
@@ -279,6 +286,7 @@ export function NotePane({ noteId, active }: NotePaneProps) {
         // The editor document is already in sync with the source Markdown after this save.
         if (modeRef.current === 'source') sourceEditedRef.current = false;
 
+        retryCountRef.current = 0;
         if (seqAtStart === editSeqRef.current) {
           dirtyRef.current = false;
           if (titleRef.current !== saved.title) {
@@ -314,6 +322,18 @@ export function NotePane({ noteId, active }: NotePaneProps) {
         updateStatus('error');
         if (saveType === 'manual' || !options?.silent) {
           toast.error(errorMessage(error, localeRef.current));
+        }
+        // Retry transient failures automatically with a backoff (3s, 6s, 12s, 24s, 30s).
+        // After 6 attempts the error banner stays and the user can retry manually.
+        if (dirtyRef.current && retryCountRef.current < 6) {
+          const delay = Math.min(30_000, 3_000 * 2 ** retryCountRef.current);
+          retryCountRef.current += 1;
+          retryTimerRef.current = window.setTimeout(() => {
+            retryTimerRef.current = null;
+            if (dirtyRef.current && statusRef.current !== 'conflict' && !savingRef.current) {
+              void saveNowRef.current('autosave', { silent: true });
+            }
+          }, delay);
         }
       } finally {
         savingRef.current = false;

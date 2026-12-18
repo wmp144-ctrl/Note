@@ -19,6 +19,7 @@ import { TemplatesDialog } from './TemplatesDialog';
 import { CommandPalette } from './CommandPalette';
 import { Toaster } from '@/components/ui/Toaster';
 import { TooltipProvider } from '@/components/ui/Tooltip';
+import { ErrorBoundary } from '@/components/ui/ErrorBoundary';
 import { useI18n } from '@/hooks/use-i18n';
 import { cn } from '@/lib/utils';
 import { applySettingsToDocument } from '@/lib/apply-settings';
@@ -144,7 +145,9 @@ export function AppShell({ initialData }: AppShellProps) {
                     key={tab.noteId}
                     className={cn('absolute inset-0 min-h-0', tab.noteId === activeNoteId ? 'block' : 'hidden')}
                   >
-                    <NotePane noteId={tab.noteId} active={tab.noteId === activeNoteId} />
+                    <ErrorBoundary scope="note-pane" resetKey={tab.noteId}>
+                      <NotePane noteId={tab.noteId} active={tab.noteId === activeNoteId} />
+                    </ErrorBoundary>
                   </div>
                 ))
               ) : (
@@ -156,7 +159,9 @@ export function AppShell({ initialData }: AppShellProps) {
           {activeNoteId ? (
             <>
               <ResizeHandle side="info" visible={infoVisible} />
-              <InfoPanel noteId={activeNoteId} />
+              <ErrorBoundary scope="info-panel" resetKey={activeNoteId}>
+                <InfoPanel noteId={activeNoteId} />
+              </ErrorBoundary>
             </>
           ) : null}
 

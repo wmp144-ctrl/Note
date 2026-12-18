@@ -1,6 +1,7 @@
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import * as schema from './schema';
+import { logError } from '@/lib/logger';
 
 const connectionString = process.env.DATABASE_URL;
 
@@ -12,13 +13,23 @@ const globalForDb = globalThis as unknown as {
   __negarPool?: Pool;
 };
 
-export const pool =
-  globalForDb.__negarPool ??
-  new Pool({
+function createPool(): Pool {
+  const pool = new Pool({
     connectionString,
     max: Number(process.env.DATABASE_POOL_MAX || 10),
     idleTimeoutMillis: 30_000,
+    connectionTimeoutMillis: 10_000,
+    keepAlive: true,
   });
+  // An idle client can lose its connection (network blip, database restart). Without this
+  // listener Node treats the pool 'error' event as unhandled and can crash the server.
+  pool.on('error', (error) => {
+    logError('db.pool', error);
+  });
+  return pool;
+}
+
+export const pool = globalForDb.__negarPool ?? createPool();
 
 if (process.env.NODE_ENV !== 'production') {
   globalForDb.__negarPool = pool;

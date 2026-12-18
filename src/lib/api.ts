@@ -9,6 +9,9 @@ export function ok<T>(data: T, status = 200) {
 
 export function fail(error: unknown) {
   if (error instanceof AppError) {
+    if (error.status >= 500) {
+      logError('api', error, { code: error.code });
+    }
     return NextResponse.json(
       { error: { code: error.code, message: error.message, details: error.details } },
       { status: error.status },
